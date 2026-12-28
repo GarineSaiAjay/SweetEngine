@@ -12,6 +12,8 @@ const (
 	RequestPayload          = '1'
 	ResponsePayload         = '2'
 	ReplayedResponsePayload = '3'
+	// SessionEndPayload reports that a captured connection closed.
+	SessionEndPayload = '4'
 )
 
 func randByte(len int) []byte {
@@ -86,9 +88,23 @@ func payloadID(payload []byte) (id []byte) {
 }
 
 func isOriginPayload(payload []byte) bool {
-	return payload[0] == RequestPayload || payload[0] == ResponsePayload
+	return payload[0] == RequestPayload || payload[0] == ResponsePayload || payload[0] == SessionEndPayload
 }
 
 func isRequestPayload(payload []byte) bool {
 	return payload[0] == RequestPayload
+}
+
+// sessionKey identifies the connection a message was captured on. Without a
+// session ID it falls back to the connection part of the message ID, which
+// does not change when a port is reused.
+func sessionKey(msg *Message) string {
+	if msg.SessionID != "" {
+		return msg.SessionID
+	}
+	id := payloadID(msg.Meta)
+	if len(id) > 16 {
+		id = id[:16]
+	}
+	return string(id)
 }

@@ -59,6 +59,7 @@ function.
 type Packet struct {
 	Direction          Dir
 	messageID          uint64
+	sessionID          string
 	SrcIP, DstIP       net.IP
 	Version            uint8
 	SrcPort, DstPort   uint16

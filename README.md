@@ -15,7 +15,7 @@ Early development.
 | Capture and replay of HTTP, file input and output, middleware, Kafka, Elasticsearch | Inherited from GoReplay |
 | [Capture format](docs/Capture-format.md) and storage interfaces | Done |
 | [S3 capture and replay](docs/S3.md) | Done |
-| Keep-alive TCP session pinning | Planned |
+| [Keep-alive TCP session pinning](docs/Sessions.md) | Done |
 | Binary protocol replay | Planned |
 
 ## Build

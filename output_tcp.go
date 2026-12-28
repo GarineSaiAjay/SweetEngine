@@ -121,7 +121,11 @@ func (o *TCPOutput) getBufferIndex(msg *Message) int {
 	}
 
 	hasher := fnv.New32a()
-	hasher.Write(payloadID(msg.Meta))
+	if Settings.RecognizeTCPSessions {
+		hasher.Write([]byte(sessionKey(msg)))
+	} else {
+		hasher.Write(payloadID(msg.Meta))
+	}
 	return int(hasher.Sum32()) % o.config.Workers
 }
 

@@ -35,6 +35,8 @@ type RAWInput struct {
 func NewRAWInput(address string, config RAWInputConfig) (i *RAWInput) {
 	i = new(RAWInput)
 	i.config = config
+	// Close events are only of use when sessions are replayed.
+	i.config.ReportClose = config.ReportClose || Settings.RecognizeTCPSessions
 	i.quit = make(chan bool)
 
 	host, _ports, err := net.SplitHostPort(address)
@@ -87,7 +89,11 @@ func (i *RAWInput) PluginRead() (*Message, error) {
 	case <-i.quit:
 		return nil, ErrorStopped
 	case msgTCP = <-i.listener.Messages():
+		if msgTCP.Closed != "" {
+			return sessionEndMessage(msgTCP), nil
+		}
 		msg.Data = msgTCP.Data()
+		msg.SessionID = msgTCP.SessionID
 		if packets := msgTCP.Packets(); len(packets) > 0 {
 			p := packets[0]
 			msg.Source = net.JoinHostPort(p.SrcIP.String(), strconv.Itoa(int(p.SrcPort)))
@@ -118,6 +124,18 @@ func (i *RAWInput) PluginRead() (*Message, error) {
 	}
 	msgTCP = nil
 	return &msg, nil
+}
+
+// sessionEndMessage reports that a connection closed. Its ID begins like the
+// IDs of the connection's requests, for paths that do not carry SessionID.
+func sessionEndMessage(m *tcp.Message) *Message {
+	return &Message{
+		Meta:        payloadHeader(SessionEndPayload, []byte(m.StreamID+"00000000"), m.Start.UnixNano(), 0),
+		Data:        []byte(m.Closed),
+		SessionID:   m.SessionID,
+		Source:      m.SrcAddr,
+		Destination: m.DstAddr,
+	}
 }
 
 func (i *RAWInput) listen(address string) {

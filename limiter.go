@@ -100,7 +100,8 @@ func (l *Limiter) isLimited() bool {
 
 // PluginWrite writes message to this plugin
 func (l *Limiter) PluginWrite(msg *Message) (n int, err error) {
-	if l.isLimited() {
+	// Close events are not traffic, so they do not count against the limit.
+	if msg.Meta[0] != SessionEndPayload && l.isLimited() {
 		return 0, nil
 	}
 	if w, ok := l.plugin.(PluginWriter); ok {

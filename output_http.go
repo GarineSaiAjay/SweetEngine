@@ -5,11 +5,14 @@ import (
 	"bytes"
 	"crypto/tls"
 	"fmt"
+	"io"
 	"log"
 	"math"
 	"net/http"
+	"net/http/httptrace"
 	"net/http/httputil"
 	"net/url"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -47,6 +50,8 @@ type HTTPOutputConfig struct {
 	CompatibilityMode bool          `json:"output-http-compatibility-mode"`
 	RequestGroup      string        `json:"output-http-request-group"`
 	Debug             bool          `json:"output-http-debug"`
+	SessionTimeout    time.Duration `json:"output-http-session-timeout"`
+	MaxSessions       int           `json:"output-http-max-sessions"`
 	rawURL            string
 	url               *url.URL
 }
@@ -69,6 +74,8 @@ func (hoc *HTTPOutputConfig) Copy() *HTTPOutputConfig {
 		CompatibilityMode: hoc.CompatibilityMode,
 		RequestGroup:      hoc.RequestGroup,
 		Debug:             hoc.Debug,
+		SessionTimeout:    hoc.SessionTimeout,
+		MaxSessions:       hoc.MaxSessions,
 	}
 }
 
@@ -76,49 +83,17 @@ func (hoc *HTTPOutputConfig) Copy() *HTTPOutputConfig {
 // By default workers pool is dynamic and starts with 1 worker or workerMin workers
 // You can specify maximum number of workers using `--output-http-workers`
 type HTTPOutput struct {
-	activeWorkers  int64
-	config         *HTTPOutputConfig
-	queueStats     *GorStat
-	elasticSearch  *ESPlugin
-	client         *HTTPClient
-	stopWorker     chan struct{}
-	queue          chan *Message
-	responses      chan *response
-	stop           chan bool // Channel used only to indicate goroutine should shutdown
-	workerSessions map[string]*httpWorker
-}
-
-type httpWorker struct {
-	output       *HTTPOutput
-	client       *HTTPClient
-	lastActivity time.Time
-	queue        chan *Message
-	stop         chan bool
-}
-
-func newHTTPWorker(output *HTTPOutput, queue chan *Message) *httpWorker {
-	client := NewHTTPClient(output.config)
-
-	w := &httpWorker{client: client, output: output}
-	if queue == nil {
-		w.queue = make(chan *Message, 100)
-	} else {
-		w.queue = queue
-	}
-	w.stop = make(chan bool)
-
-	go func() {
-		for {
-			select {
-			case msg := <-w.queue:
-				output.sendRequest(client, msg)
-			case <-w.stop:
-				return
-			}
-		}
-	}()
-
-	return w
+	activeWorkers int64
+	config        *HTTPOutputConfig
+	queueStats    *GorStat
+	elasticSearch *ESPlugin
+	client        *HTTPClient
+	stopWorker    chan struct{}
+	queue         chan *Message
+	responses     chan *response
+	stop          chan bool    // Channel used only to indicate goroutine should shutdown
+	sessions      *sessionPool // set when sessions are replayed
+	closeOnce     sync.Once
 }
 
 // NewHTTPOutput constructor for HTTPOutput
@@ -182,8 +157,7 @@ func NewHTTPOutput(address string, config *HTTPOutputConfig) PluginReadWriter {
 	o.client = NewHTTPClient(o.config)
 
 	if Settings.RecognizeTCPSessions {
-		o.workerSessions = make(map[string]*httpWorker, 100)
-		go o.sessionWorkerMaster()
+		o.sessions = newSessionPool(o)
 	} else {
 		o.activeWorkers += int64(o.config.WorkersMin)
 		for i := 0; i < o.config.WorkersMin; i++ {
@@ -222,38 +196,6 @@ func (o *HTTPOutput) workerMaster() {
 	}
 }
 
-func (o *HTTPOutput) sessionWorkerMaster() {
-	gc := time.Tick(time.Second)
-
-	for {
-		select {
-		case msg := <-o.queue:
-			id := payloadID(msg.Meta)
-			sessionID := string(id[0:20])
-			worker, ok := o.workerSessions[sessionID]
-
-			if !ok {
-				atomic.AddInt64(&o.activeWorkers, 1)
-				worker = newHTTPWorker(o, nil)
-				o.workerSessions[sessionID] = worker
-			}
-
-			worker.queue <- msg
-			worker.lastActivity = time.Now()
-		case <-gc:
-			now := time.Now()
-
-			for id, w := range o.workerSessions {
-				if !w.lastActivity.IsZero() && now.Sub(w.lastActivity) >= 120*time.Second {
-					w.stop <- true
-					delete(o.workerSessions, id)
-					atomic.AddInt64(&o.activeWorkers, -1)
-				}
-			}
-		}
-	}
-}
-
 func (o *HTTPOutput) startWorker() {
 	for {
 		select {
@@ -267,8 +209,18 @@ func (o *HTTPOutput) startWorker() {
 
 // PluginWrite writes message to this plugin
 func (o *HTTPOutput) PluginWrite(msg *Message) (n int, err error) {
+	if o.sessions != nil && msg.Meta[0] == SessionEndPayload {
+		o.sessions.end(sessionKey(msg))
+		return len(msg.Data), nil
+	}
 	if !isRequestPayload(msg.Meta) {
 		return len(msg.Data), nil
+	}
+	if o.sessions != nil {
+		if err := o.sessions.dispatch(sessionKey(msg), msg); err != nil {
+			return 0, err
+		}
+		return len(msg.Data) + len(msg.Meta), nil
 	}
 
 	select {
@@ -281,7 +233,7 @@ func (o *HTTPOutput) PluginWrite(msg *Message) (n int, err error) {
 		o.queueStats.Write(len(o.queue))
 	}
 
-	if !Settings.RecognizeTCPSessions && o.config.WorkersMax != o.config.WorkersMin {
+	if o.config.WorkersMax != o.config.WorkersMin {
 		workersCount := int(atomic.LoadInt64(&o.activeWorkers))
 
 		if len(o.queue) > workersCount {
@@ -354,8 +306,13 @@ func (o *HTTPOutput) String() string {
 
 // Close closes the data channel so that data
 func (o *HTTPOutput) Close() error {
-	close(o.stop)
-	close(o.stopWorker)
+	o.closeOnce.Do(func() {
+		close(o.stop)
+		close(o.stopWorker)
+		if o.sessions != nil {
+			o.sessions.close()
+		}
+	})
 	return nil
 }
 
@@ -363,6 +320,10 @@ func (o *HTTPOutput) Close() error {
 type HTTPClient struct {
 	config *HTTPOutputConfig
 	Client *http.Client
+
+	session   bool // the client serves one captured connection
+	connected bool
+	reconnect func()
 }
 
 // NewHTTPClient returns new http client with check redirects policy
@@ -420,10 +381,22 @@ func (c *HTTPClient) Send(data []byte) ([]byte, error) {
 		req.URL = c.config.url
 	}
 
-	// force connection to not be closed, which can affect the global client
-	req.Close = false
+	// force connection to not be closed, which can affect the global client.
+	// A session has its own connection, so it closes when the original did.
+	req.Close = req.Close && c.session
 	// it's an error if this is not equal to empty string
 	req.RequestURI = ""
+
+	if c.session {
+		req = req.WithContext(httptrace.WithClientTrace(req.Context(), &httptrace.ClientTrace{
+			GotConn: func(info httptrace.GotConnInfo) {
+				if !info.Reused && c.connected {
+					c.reconnect()
+				}
+				c.connected = true
+			},
+		}))
+	}
 
 	resp, err = c.Client.Do(req)
 	if err != nil {
@@ -431,6 +404,10 @@ func (c *HTTPClient) Send(data []byte) ([]byte, error) {
 	}
 	if c.config.TrackResponses {
 		return httputil.DumpResponse(resp, true)
+	}
+	if c.session {
+		// The connection is only reused once the response has been read.
+		_, _ = io.Copy(io.Discard, resp.Body)
 	}
 	_ = resp.Body.Close()
 	return nil, nil

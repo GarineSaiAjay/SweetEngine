@@ -69,6 +69,10 @@ type PcapOptions struct {
 	AllowIncomplete bool            `json:"input-raw-allow-incomplete"`
 	IgnoreInterface []string        `json:"input-raw-ignore-interface"`
 	Transport       string
+	// SessionTimeout is how long a silent connection keeps its session ID.
+	SessionTimeout time.Duration `json:"input-raw-session-timeout"`
+	// ReportClose emits an event when a connection closes.
+	ReportClose bool
 }
 
 // Listener handle traffic capture, this is its representation.
@@ -90,6 +94,8 @@ type Listener struct {
 	closeDone chan struct{}
 	quit      chan struct{}
 	closed    atomic.Bool
+
+	sessions *tcp.SessionTracker // shared by the parsers of all interfaces
 }
 
 type packetHandle struct {
@@ -152,6 +158,7 @@ func (eng *EngineType) String() (e string) {
 func NewListener(host string, ports []uint16, config PcapOptions) (l *Listener, err error) {
 	l = &Listener{}
 
+	l.sessions = tcp.NewSessionTracker(config.SessionTimeout)
 	l.host = host
 	if l.host == "localhost" {
 		l.host = "127.0.0.1"
@@ -540,6 +547,9 @@ func (l *Listener) readHandle(key string, hndl packetHandle) {
 	}
 
 	messageParser := tcp.NewMessageParser(l.messages, l.ports, hndl.ips, l.config.Expire, l.config.AllowIncomplete)
+
+	messageParser.Sessions = l.sessions
+	messageParser.ReportClose = l.config.ReportClose
 
 	if l.config.Protocol == tcp.ProtocolHTTP {
 		messageParser.Start = http1StartHint

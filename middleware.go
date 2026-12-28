@@ -81,6 +81,11 @@ func (m *Middleware) copy(to io.Writer, from PluginReader) {
 		if msg == nil || len(msg.Data) == 0 {
 			continue
 		}
+		// Middleware handles requests and responses only. Without close
+		// events, replayed sessions close when idle.
+		if msg.Meta[0] == SessionEndPayload {
+			continue
+		}
 		buf = msg.Data
 		if Settings.PrettifyHTTP {
 			buf = prettifyHTTP(msg.Data)

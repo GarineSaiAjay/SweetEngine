@@ -3,7 +3,6 @@ package sweetengine
 import (
 	"flag"
 	"fmt"
-	"log"
 	"os"
 	"strconv"
 	"sync"
@@ -140,7 +139,10 @@ func init() {
 	}
 
 	flag.BoolVar(&Settings.SplitOutput, "split-output", false, "By default each output gets same traffic. If set to `true` it splits traffic equally among all outputs.")
-	flag.BoolVar(&Settings.RecognizeTCPSessions, "recognize-tcp-sessions", false, "Not yet available. If turned on http output will create separate worker for each TCP session. Splitting output will session based as well.")
+	flag.BoolVar(&Settings.RecognizeTCPSessions, "recognize-tcp-sessions", false, "Replay each captured TCP connection over its own connection, in order. Set it when capturing too, to record when connections close. Splitting output is then by session.")
+	flag.DurationVar(&Settings.InputRAWConfig.SessionTimeout, "input-raw-session-timeout", 5*time.Minute, "A connection silent for this long gets a new session ID.")
+	flag.DurationVar(&Settings.OutputHTTPConfig.SessionTimeout, "output-http-session-timeout", 5*time.Minute, "Close a replayed session's connection after this long without requests.")
+	flag.IntVar(&Settings.OutputHTTPConfig.MaxSessions, "output-http-max-sessions", 1000, "Most replayed sessions, and so connections, open at once.")
 
 	flag.Var(&MultiOption{&Settings.InputDummy}, "input-dummy", "Used for testing outputs. Emits 'Get /' request every 1s")
 	flag.BoolVar(&Settings.OutputStdout, "output-stdout", false, "Used for testing inputs. Just prints to console data coming from inputs.")
@@ -283,11 +285,6 @@ func init() {
 }
 
 func CheckSettings() {
-	if Settings.RecognizeTCPSessions {
-		Settings.RecognizeTCPSessions = false
-		log.Println("[ERROR] TCP session recognition is not yet available in SweetEngine")
-	}
-
 	if Settings.OutputFileConfig.SizeLimit < 1 {
 		Settings.OutputFileConfig.SizeLimit.Set("32mb")
 	}

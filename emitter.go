@@ -119,7 +119,7 @@ func CopyMulty(src PluginReader, writers ...PluginWriter) error {
 				}
 			}
 
-			if Settings.PrettifyHTTP {
+			if Settings.PrettifyHTTP && msg.Meta[0] != SessionEndPayload {
 				msg.Data = prettifyHTTP(msg.Data)
 				if len(msg.Data) == 0 {
 					continue
@@ -129,7 +129,7 @@ func CopyMulty(src PluginReader, writers ...PluginWriter) error {
 			if Settings.SplitOutput {
 				if Settings.RecognizeTCPSessions {
 					hasher := fnv.New32a()
-					hasher.Write(meta[1])
+					hasher.Write([]byte(sessionKey(msg)))
 
 					wIndex = int(hasher.Sum32()) % len(writers)
 					if _, err := writers[wIndex].PluginWrite(msg); err != nil {

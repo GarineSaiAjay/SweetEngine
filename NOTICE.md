@@ -15,6 +15,8 @@ Based on commit 251e45a of https://github.com/probelabs/goreplay.
 - Removed the previous S3 reader and the PRO license checks.
 - Added a binary capture format (`capturefile/`), now written by `--output-file`.
 - Added S3 capture and replay, and zstd compression, using AWS SDK for Go v2.
+- Added TCP session tracking and pinned replay, splitting of pipelined requests,
+  and fixes for data races.
 - Renamed the module, package and binary, and rebranded help text, docs and examples.
 
 The guides in `docs/` are adapted from GoReplay's and are licensed under CC BY-SA 4.0.

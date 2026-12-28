@@ -67,6 +67,12 @@ type Message struct {
 	parser           *MessageParser
 	feedback         interface{}
 	continueAdjusted bool
+	// SessionID identifies the connection, if a SessionTracker is in use.
+	SessionID string
+	// Closed is "FIN" or "RST" for the event that reports the end of a
+	// connection. Such a message has no packets; StreamID takes their place.
+	Closed   string
+	StreamID string
 	Stats
 }
 
@@ -108,13 +114,13 @@ func (m *Message) add(packet *Packet) bool {
 	}
 
 	// Packets not always captured in same Seq order, and sometimes we need to prepend
-	if len(m.packets) == 0 || packet.Seq > m.packets[len(m.packets)-1].Seq {
+	if len(m.packets) == 0 || seqLess(m.packets[len(m.packets)-1].Seq, packet.Seq) {
 		m.packets = append(m.packets, packet)
-	} else if packet.Seq < m.packets[0].Seq {
+	} else if seqLess(packet.Seq, m.packets[0].Seq) {
 		m.packets = append([]*Packet{packet}, m.packets...)
 	} else { // insert somewhere in the middle...
 		for i, p := range m.packets {
-			if packet.Seq < p.Seq {
+			if seqLess(packet.Seq, p.Seq) {
 				m.packets = append(m.packets[:i], append([]*Packet{packet}, m.packets[i:]...)...)
 				break
 			}
@@ -130,6 +136,9 @@ func (m *Message) add(packet *Packet) bool {
 
 	return true
 }
+
+// seqLess compares sequence numbers, which wrap around at 2^32.
+func seqLess(a, b uint32) bool { return int32(a-b) < 0 }
 
 // Packets returns packets of the message
 func (m *Message) Packets() []*Packet {
@@ -191,7 +200,7 @@ func (m *Message) ProtocolState() interface{} {
 
 // Sort a helper to sort packets
 func (m *Message) Sort() {
-	sort.SliceStable(m.packets, func(i, j int) bool { return m.packets[i].Seq < m.packets[j].Seq })
+	sort.SliceStable(m.packets, func(i, j int) bool { return seqLess(m.packets[i].Seq, m.packets[j].Seq) })
 }
 
 // Emitter message handler
@@ -208,9 +217,13 @@ type HintStart func(*Packet) (IsRequest, IsOutgoing bool)
 // MessageParser holds data of all tcp messages in progress(still receiving/sending packets).
 // message is identified by its source port and dst port, and last 4bytes of src IP.
 type MessageParser struct {
-	mu sync.Mutex // guards m and the messages in it
+	// Sessions, if set, gives messages their session ID. ReportClose also
+	// emits an event when a connection closes. Set both before the first packet.
+	Sessions    *SessionTracker
+	ReportClose bool
 
-	m map[uint64]*Message
+	mu sync.Mutex // guards m and the messages in it
+	m  map[uint64]*Message
 
 	messageExpire  time.Duration // the maximum time to wait for the final packet, minimum is 100ms
 	allowIncompete bool
@@ -265,7 +278,7 @@ func (parser *MessageParser) wait() {
 	for {
 		select {
 		case pckt := <-parser.packets:
-			parser.processPacket(parser.parsePacket(pckt))
+			parser.handle(parser.parsePacket(pckt))
 		case now = <-parser.ticker.C:
 			parser.timer(now)
 		case <-parser.close:
@@ -278,8 +291,56 @@ func (parser *MessageParser) wait() {
 	}
 }
 
+// handle processes one packet, with or without data.
+func (parser *MessageParser) handle(pckt *Packet) {
+	if pckt == nil {
+		return
+	}
+	hasData := !isPadding(pckt.Payload)
+
+	var id, ended string
+	if parser.Sessions != nil {
+		id, ended = parser.Sessions.Observe(pckt, hasData)
+	}
+
+	if hasData {
+		pckt.sessionID = id
+		parts := []*Packet{pckt}
+		if parser.End != nil {
+			parts = splitPipelined(pckt)
+		}
+		for _, p := range parts {
+			parser.processPacket(p)
+		}
+	}
+
+	// Reported after the data, which may arrive in the closing packet.
+	if ended != "" && parser.ReportClose {
+		event := &Message{SessionID: id, Closed: ended, StreamID: streamID(pckt)}
+		event.Start, event.End = pckt.Timestamp, pckt.Timestamp
+		event.Direction = DirIncoming
+		client, server := pckt.Src(), pckt.Dst()
+		if pckt.Direction == DirOutcoming {
+			client, server = server, client
+		}
+		event.SrcAddr, event.DstAddr = client, server
+		parser.messages <- event
+	}
+}
+
+// isPadding reports whether a payload carries no data. Link layers pad short
+// frames with zeros.
+func isPadding(b []byte) bool {
+	for _, c := range b {
+		if c != 0 {
+			return false
+		}
+	}
+	return true
+}
+
 func (parser *MessageParser) parsePacket(pcapPkt *PcapPacket) *Packet {
-	pckt, err := ParsePacket(pcapPkt.Data, pcapPkt.LType, pcapPkt.LTypeLen, pcapPkt.Ci, false)
+	pckt, err := ParsePacket(pcapPkt.Data, pcapPkt.LType, pcapPkt.LTypeLen, pcapPkt.Ci, true)
 	if err != nil {
 		if _, empty := err.(EmptyPacket); !empty {
 			stats.Add("packet_error", 1)
@@ -347,6 +408,7 @@ func (parser *MessageParser) processPacket(pckt *Packet) {
 	}
 
 	m = new(Message)
+	m.SessionID = pckt.sessionID
 	m.Direction = pckt.Direction
 	m.SrcAddr = pckt.SrcIP.String()
 	m.DstAddr = pckt.DstIP.String()

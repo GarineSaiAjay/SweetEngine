@@ -8,6 +8,7 @@ Read for more info:
 * [[Replaying HTTP traffic]]
 * [[Saving and Replaying from file]]
 * [[S3]]
+* [[Sessions]]
 * [Performance testing](Saving-and-Replaying-from-file#performance-testing)
 * [[Rate limiting]]
 * [[Request filtering]]

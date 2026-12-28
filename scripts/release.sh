@@ -68,5 +68,5 @@ else
 fi
 # Only the files this run built: there are no packages without Linux.
 for file in ./*.tar.gz ./*.deb ./*.rpm; do
-	[ -e "$file" ] && $sum "$file"
+	if [ -e "$file" ]; then $sum "$file"; fi
 done >SHA256SUMS

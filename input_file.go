@@ -21,20 +21,21 @@ type filePayload struct {
 	sequence  uint64
 }
 
-// An IntHeap is a min-heap of ints.
+// payloadQueue is a min-heap ordered by timestamp. The heap methods are not
+// safe for concurrent use: use push, pop, head and size, which lock.
 type payloadQueue struct {
 	sync.RWMutex
 	s []*filePayload
 }
 
-func (h payloadQueue) Len() int { return len(h.s) }
-func (h payloadQueue) Less(i, j int) bool {
+func (h *payloadQueue) Len() int { return len(h.s) }
+func (h *payloadQueue) Less(i, j int) bool {
 	if h.s[i].timestamp == h.s[j].timestamp {
 		return h.s[i].sequence < h.s[j].sequence
 	}
 	return h.s[i].timestamp < h.s[j].timestamp
 }
-func (h payloadQueue) Swap(i, j int) { h.s[i], h.s[j] = h.s[j], h.s[i] }
+func (h *payloadQueue) Swap(i, j int) { h.s[i], h.s[j] = h.s[j], h.s[i] }
 
 func (h *payloadQueue) Push(x interface{}) {
 	// Push and Pop use pointer receivers because they modify the slice's length,
@@ -50,8 +51,33 @@ func (h *payloadQueue) Pop() interface{} {
 	return x
 }
 
-func (h payloadQueue) Idx(i int) *filePayload {
-	return h.s[i]
+func (h *payloadQueue) push(p *filePayload) {
+	h.Lock()
+	defer h.Unlock()
+	heap.Push(h, p)
+}
+
+// pop removes the earliest payload. The queue must not be empty.
+func (h *payloadQueue) pop() *filePayload {
+	h.Lock()
+	defer h.Unlock()
+	return heap.Pop(h).(*filePayload)
+}
+
+// head returns the timestamp of the earliest payload, if there is one.
+func (h *payloadQueue) head() (int64, bool) {
+	h.RLock()
+	defer h.RUnlock()
+	if len(h.s) == 0 {
+		return 0, false
+	}
+	return h.s[0].timestamp, true
+}
+
+func (h *payloadQueue) size() int {
+	h.RLock()
+	defer h.RUnlock()
+	return len(h.s)
 }
 
 type fileInputReader struct {
@@ -88,8 +114,7 @@ func (f *fileInputReader) parse(init chan struct{}) {
 			return
 		}
 
-		f.queue.Lock()
-		heap.Push(&f.queue, &filePayload{
+		f.queue.push(&filePayload{
 			timestamp: record.Timestamp,
 			sequence:  record.Sequence,
 			msg: &Message{
@@ -100,9 +125,8 @@ func (f *fileInputReader) parse(init chan struct{}) {
 				Destination: record.Destination,
 			},
 		})
-		f.queue.Unlock()
 
-		for f.queue.Len() >= f.readDepth {
+		for f.queue.size() >= f.readDepth && atomic.LoadInt32(&f.closed) == 0 {
 			ready()
 
 			if !f.dryRun {
@@ -118,7 +142,7 @@ func (f *fileInputReader) wait() {
 			return
 		}
 
-		if f.queue.Len() > 0 {
+		if f.queue.size() > 0 {
 			return
 		}
 
@@ -126,14 +150,11 @@ func (f *fileInputReader) wait() {
 			time.Sleep(100 * time.Millisecond)
 		}
 	}
-
-	return
 }
 
 // Close closes this plugin
 func (f *fileInputReader) Close() error {
-	if atomic.LoadInt32(&f.closed) == 0 {
-		atomic.StoreInt32(&f.closed, 1)
+	if atomic.CompareAndSwapInt32(&f.closed, 0, 1) {
 		f.reader.Close()
 	}
 
@@ -200,6 +221,13 @@ func (i *FileInput) init() (err error) {
 	defer i.mu.Unlock()
 	i.mu.Lock()
 
+	select {
+	case <-i.exit:
+		// Do not open new readers once closed, as happens when looping.
+		return ErrorStopped
+	default:
+	}
+
 	var matches []string
 
 	backend, pattern, err := capturefile.Resolve(i.path)
@@ -244,6 +272,7 @@ func (i *FileInput) String() string {
 
 // Find reader with smallest timestamp e.g next payload in row
 func (i *FileInput) nextReader() (next *fileInputReader) {
+	var earliest int64
 	for _, r := range i.readers {
 		if r == nil {
 			continue
@@ -251,13 +280,8 @@ func (i *FileInput) nextReader() (next *fileInputReader) {
 
 		r.wait()
 
-		if r.queue.Len() == 0 {
-			continue
-		}
-
-		if next == nil || r.queue.Idx(0).timestamp < next.queue.Idx(0).timestamp {
-			next = r
-			continue
+		if ts, ok := r.queue.head(); ok && (next == nil || ts < earliest) {
+			next, earliest = r, ts
 		}
 	}
 
@@ -291,11 +315,9 @@ func (i *FileInput) emit() {
 			}
 		}
 
-		reader.queue.RLock()
-		payload := heap.Pop(&reader.queue).(*filePayload)
+		payload := reader.queue.pop()
 		i.stats.Add("total_counter", 1)
 		i.stats.Add("total_bytes", int64(len(payload.msg.Meta)+len(payload.msg.Data)))
-		reader.queue.RUnlock()
 
 		if lastTime != -1 {
 			diff := payload.timestamp - lastTime
@@ -341,7 +363,11 @@ func (i *FileInput) emit() {
 			return
 		default:
 			if !i.dryRun {
-				i.data <- payload.msg
+				select {
+				case i.data <- payload.msg:
+				case <-i.exit:
+					return
+				}
 			}
 		}
 	}

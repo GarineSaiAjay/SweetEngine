@@ -7,6 +7,8 @@ import (
 	"io/ioutil"
 	"math/rand"
 	"os"
+	"path/filepath"
+	"reflect"
 	"sync"
 	"testing"
 	"time"
@@ -357,4 +359,29 @@ func ReadFromCaptureFile(captureFile *os.File, count int, callback writeCallback
 	emitter.Close()
 	return
 
+}
+
+func TestFileRoundTripBinaryPayload(t *testing.T) {
+	// Bytes that the old text format could not store.
+	data := []byte("\x00\x01" + payloadSeparator + "\xff\n")
+	path := filepath.Join(t.TempDir(), "binary.sweet.gz")
+
+	output := NewFileOutput("file://"+path, &FileOutputConfig{FlushInterval: time.Minute, Append: true})
+	sent := &Message{Meta: []byte("1 abc 5 7\n"), Data: data, Source: "10.0.0.1:5000", Destination: "10.0.0.2:80"}
+	if _, err := output.PluginWrite(sent); err != nil {
+		t.Fatal(err)
+	}
+	if err := output.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	input := NewFileInput("file://"+path, false, 100, 0, false)
+	defer input.Close()
+	got, err := input.PluginRead()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got, sent) {
+		t.Fatalf("got %+v, want %+v", got, sent)
+	}
 }

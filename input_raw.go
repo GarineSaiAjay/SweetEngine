@@ -88,6 +88,11 @@ func (i *RAWInput) PluginRead() (*Message, error) {
 		return nil, ErrorStopped
 	case msgTCP = <-i.listener.Messages():
 		msg.Data = msgTCP.Data()
+		if packets := msgTCP.Packets(); len(packets) > 0 {
+			p := packets[0]
+			msg.Source = net.JoinHostPort(p.SrcIP.String(), strconv.Itoa(int(p.SrcPort)))
+			msg.Destination = net.JoinHostPort(p.DstIP.String(), strconv.Itoa(int(p.DstPort)))
+		}
 	}
 
 	var msgType byte = ResponsePayload

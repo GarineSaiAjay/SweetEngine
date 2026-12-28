@@ -13,7 +13,7 @@ Early development.
 | Feature | State |
 |---|---|
 | Capture and replay of HTTP, file input and output, middleware, Kafka, Elasticsearch | Inherited from GoReplay |
-| New capture format and storage interfaces | Planned |
+| [Capture format](docs/Capture-format.md) and storage interfaces | Done |
 | S3 capture and replay | Planned |
 | Keep-alive TCP session pinning | Planned |
 | Binary protocol replay | Planned |

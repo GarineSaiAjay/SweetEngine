@@ -2,10 +2,12 @@ package sweetengine
 
 import (
 	"fmt"
+	"io"
 	"math/rand"
 	"os"
 	"reflect"
 	"sort"
+	"sweetengine/capturefile"
 	"sweetengine/internal/size"
 	"sync"
 	"sync/atomic"
@@ -301,11 +303,14 @@ func TestFileOutputAppendSizeLimitOverflow(t *testing.T) {
 	rnd := rand.Int63()
 	name := fmt.Sprintf("/tmp/%d", rnd)
 
-	message := []byte("1 1 1\r\ntest")
+	// The limit is reached by the file header plus two records.
+	w, _ := capturefile.NewWriter(io.Discard)
+	headerSize := w.BytesWritten()
+	record, _ := capturefile.ParseMeta([]byte("1 1 1\r\n"), []byte("test"))
+	w.WriteRecord(record)
+	recordSize := w.BytesWritten() - headerSize
 
-	messageSize := len(message) + len(payloadSeparator)
-
-	output := NewFileOutput(name, &FileOutputConfig{Append: false, FlushInterval: time.Minute, SizeLimit: size.Size(2 * messageSize)})
+	output := NewFileOutput(name, &FileOutputConfig{Append: false, FlushInterval: time.Minute, SizeLimit: size.Size(headerSize + 2*recordSize)})
 
 	output.PluginWrite(&Message{Meta: []byte("1 1 1\r\n"), Data: []byte("test")})
 	name1 := output.file.Name()

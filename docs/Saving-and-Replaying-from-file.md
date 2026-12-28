@@ -1,3 +1,5 @@
+Capture files use the binary [capture format](Capture-format.md). GoReplay `.gor` files can still be read.
+
 You can save requests to file, and replay them later. While replaying it will preserve the original time differences between requests. If you apply [percentage based limiting](Rate Limiting) timing between requests will be reduced or increased appropriately: this approach opens possibilities like load testing, see below.
 
 ```bash

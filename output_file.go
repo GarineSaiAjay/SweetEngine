@@ -1,11 +1,8 @@
 package sweetengine
 
 import (
-	"bufio"
-	"compress/gzip"
 	"errors"
 	"fmt"
-	"io"
 	"log"
 	"math/rand"
 	"os"
@@ -17,6 +14,8 @@ import (
 	"sweetengine/internal/size"
 	"sync"
 	"time"
+
+	"sweetengine/capturefile"
 )
 
 var letters = []rune("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ")
@@ -65,7 +64,8 @@ type FileOutput struct {
 	currentName     string
 	file            *os.File
 	QueueLength     int
-	writer          io.Writer
+	writer          *capturefile.Writer
+	sequence        uint64
 	requestPerFile  bool
 	currentID       []byte
 	payloadType     []byte
@@ -79,6 +79,10 @@ type FileOutput struct {
 // NewFileOutput constructor for FileOutput, accepts path
 func NewFileOutput(pathTemplate string, config *FileOutputConfig) *FileOutput {
 	o := new(FileOutput)
+	backend, pathTemplate, err := capturefile.Resolve(pathTemplate)
+	if _, local := backend.(capturefile.Files); err != nil || !local {
+		log.Fatal("[OUTPUT-FILE] ", err)
+	}
 	o.pathTemplate = pathTemplate
 	o.config = config
 
@@ -223,31 +227,36 @@ func (o *FileOutput) PluginWrite(msg *Message) (n int, err error) {
 	o.Lock()
 	defer o.Unlock()
 
+	record, err := capturefile.ParseMeta(msg.Meta, msg.Data)
+	if err != nil {
+		Debug(0, "[OUTPUT-FILE] skipping record:", err)
+		return 0, nil
+	}
+	record.SessionID, record.Source, record.Destination = msg.SessionID, msg.Source, msg.Destination
+
 	if o.file == nil || o.currentName != o.file.Name() {
 		o.closeLocked()
 
 		o.file, err = os.OpenFile(o.currentName, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0660)
-		o.file.Sync()
-
-		if strings.HasSuffix(o.currentName, ".gz") {
-			o.writer = gzip.NewWriter(o.file)
-		} else {
-			o.writer = bufio.NewWriter(o.file)
+		if err != nil {
+			log.Fatalf("%s: cannot open file %q: %s", o, o.currentName, err)
 		}
 
+		o.writer, err = capturefile.NewWriter(capturefile.Compress(o.currentName, o.file))
 		if err != nil {
-			log.Fatal(o, "Cannot open file %q. Error: %s", o.currentName, err)
+			return 0, err
 		}
 
 		o.QueueLength = 0
+		o.currentFileSize = int(o.writer.BytesWritten())
 	}
 
-	var nn int
-	n, err = o.writer.Write(msg.Meta)
-	nn, err = o.writer.Write(msg.Data)
-	n += nn
-	nn, err = o.writer.Write(payloadSeparatorAsBytes)
-	n += nn
+	o.sequence++
+	record.Sequence = o.sequence
+
+	before := o.writer.BytesWritten()
+	err = o.writer.WriteRecord(record)
+	n = int(o.writer.BytesWritten() - before)
 
 	o.totalFileSize += size.Size(n)
 	o.currentFileSize += n
@@ -272,10 +281,8 @@ func (o *FileOutput) flush() {
 	defer o.Unlock()
 
 	if o.file != nil {
-		if strings.HasSuffix(o.currentName, ".gz") {
-			o.writer.(*gzip.Writer).Flush()
-		} else {
-			o.writer.(*bufio.Writer).Flush()
+		if err := o.writer.Flush(); err != nil {
+			Debug(0, "[OUTPUT-FILE] error while flushing", err)
 		}
 
 		if stat, err := o.file.Stat(); err == nil {
@@ -287,23 +294,22 @@ func (o *FileOutput) flush() {
 }
 
 func (o *FileOutput) String() string {
-	return "File output: " + o.file.Name()
+	return "File output: " + o.pathTemplate
 }
 
 func (o *FileOutput) closeLocked() error {
 	if o.file != nil {
-		if strings.HasSuffix(o.currentName, ".gz") {
-			o.writer.(*gzip.Writer).Close()
-		} else {
-			o.writer.(*bufio.Writer).Flush()
+		// Closing the writer also closes the file.
+		if err := o.writer.Close(); err != nil {
+			Debug(0, "[OUTPUT-FILE] error while closing", err)
 		}
-		o.file.Close()
 
 		if o.config.onClose != nil {
 			o.config.onClose(o.file.Name())
 		}
 	}
 
+	o.file = nil
 	o.closed = true
 	o.currentFileSize = 0
 

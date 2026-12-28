@@ -51,6 +51,9 @@ func TestRAWInputIPv4(t *testing.T) {
 
 	output := NewTestOutput(func(msg *Message) {
 		if msg.Meta[0] == '1' {
+			if msg.Destination != listener.Addr().String() || msg.Source == "" {
+				t.Errorf("wrong connection details: %q -> %q", msg.Source, msg.Destination)
+			}
 			if len(proto.Header(msg.Data, []byte("X-Real-IP"))) == 0 {
 				t.Error("Should have X-Real-IP header")
 			}

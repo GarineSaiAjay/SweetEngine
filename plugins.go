@@ -9,6 +9,12 @@ import (
 type Message struct {
 	Meta []byte // metadata
 	Data []byte // actual data
+
+	// Connection details, when known. Capture files keep them, but outputs
+	// that serialize only Meta and Data, such as middleware, do not.
+	SessionID   string
+	Source      string // "host:port"
+	Destination string // "host:port"
 }
 
 // PluginReader is an interface for input plugins

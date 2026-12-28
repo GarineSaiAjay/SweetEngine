@@ -13,6 +13,7 @@ Based on commit 251e45a of https://github.com/probelabs/goreplay.
   which `LICENSE.txt` mentions. They are not part of SweetEngine.
 - Removed the upstream website, packaging and CI configuration.
 - Removed the previous S3 reader and the PRO license checks.
+- Added a binary capture format (`capturefile/`), now written by `--output-file`.
 - Renamed the module, package and binary, and rebranded help text, docs and examples.
 
 The guides in `docs/` are adapted from GoReplay's and are licensed under CC BY-SA 4.0.

@@ -1,9 +1,6 @@
 package sweetengine
 
 import (
-	"bufio"
-	"bytes"
-	"compress/gzip"
 	"container/heap"
 	"errors"
 	"expvar"
@@ -11,18 +8,17 @@ import (
 	"io"
 	"log"
 	"math"
-	"os"
-	"path/filepath"
-	"strconv"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"sweetengine/capturefile"
 )
 
 type filePayload struct {
-	data      []byte
+	msg       *Message
 	timestamp int64
+	sequence  uint64
 }
 
 // An IntHeap is a min-heap of ints.
@@ -31,9 +27,14 @@ type payloadQueue struct {
 	s []*filePayload
 }
 
-func (h payloadQueue) Len() int           { return len(h.s) }
-func (h payloadQueue) Less(i, j int) bool { return h.s[i].timestamp < h.s[j].timestamp }
-func (h payloadQueue) Swap(i, j int)      { h.s[i], h.s[j] = h.s[j], h.s[i] }
+func (h payloadQueue) Len() int { return len(h.s) }
+func (h payloadQueue) Less(i, j int) bool {
+	if h.s[i].timestamp == h.s[j].timestamp {
+		return h.s[i].sequence < h.s[j].sequence
+	}
+	return h.s[i].timestamp < h.s[j].timestamp
+}
+func (h payloadQueue) Swap(i, j int) { h.s[i], h.s[j] = h.s[j], h.s[i] }
 
 func (h *payloadQueue) Push(x interface{}) {
 	// Push and Pop use pointer receivers because they modify the slice's length,
@@ -54,8 +55,7 @@ func (h payloadQueue) Idx(i int) *filePayload {
 }
 
 type fileInputReader struct {
-	reader    *bufio.Reader
-	file      io.ReadCloser
+	reader    capturefile.CaptureReader
 	closed    int32 // Value of 0 indicates that the file is still open.
 	queue     payloadQueue
 	readDepth int
@@ -63,72 +63,52 @@ type fileInputReader struct {
 	path      string
 }
 
-func (f *fileInputReader) parse(init chan struct{}) error {
-	payloadSeparatorAsBytes := []byte(payloadSeparator)
-	var buffer bytes.Buffer
+func (f *fileInputReader) parse(init chan struct{}) {
 	var initialized bool
-
-	lineNum := 0
+	ready := func() {
+		if !initialized {
+			close(init)
+			initialized = true
+		}
+	}
+	defer ready()
+	defer f.Close()
 
 	for {
-		line, err := f.reader.ReadBytes('\n')
-		lineNum++
-
-		if err != nil {
-			if err != io.EOF {
-				Debug(1, err)
-			}
-
-			f.Close()
-
-			if !initialized {
-				close(init)
-				initialized = true
-			}
-
-			return err
-		}
-
-		if bytes.Equal(payloadSeparatorAsBytes[1:], line) {
-			asBytes := buffer.Bytes()
-			meta := payloadMeta(asBytes)
-
-			if len(meta) < 3 {
-				Debug(1, fmt.Sprintf("Found malformed record, file: %s, line %d", f.path, lineNum))
-				buffer = bytes.Buffer{}
-				continue
-			}
-
-			timestamp, _ := strconv.ParseInt(string(meta[2]), 10, 64)
-			data := asBytes[:len(asBytes)-1]
-
-			f.queue.Lock()
-			heap.Push(&f.queue, &filePayload{
-				timestamp: timestamp,
-				data:      data,
-			})
-			f.queue.Unlock()
-
-			for {
-				if f.queue.Len() < f.readDepth {
-					break
-				}
-
-				if !initialized {
-					close(init)
-					initialized = true
-				}
-
-				if !f.dryRun {
-					time.Sleep(100 * time.Millisecond)
-				}
-			}
-
-			buffer = bytes.Buffer{}
+		record, err := f.reader.ReadRecord()
+		if errors.Is(err, capturefile.ErrMalformed) {
+			Debug(1, fmt.Sprintf("[INPUT-FILE] file %s: %v", f.path, err))
 			continue
 		}
+		if err != nil {
+			// Reading after Close fails, which is expected.
+			if err != io.EOF && atomic.LoadInt32(&f.closed) == 0 {
+				Debug(0, fmt.Sprintf("[INPUT-FILE] file %s: %v", f.path, err))
+			}
+			return
+		}
 
-		buffer.Write(line)
+		f.queue.Lock()
+		heap.Push(&f.queue, &filePayload{
+			timestamp: record.Timestamp,
+			sequence:  record.Sequence,
+			msg: &Message{
+				Meta:        record.Meta(),
+				Data:        record.Payload,
+				SessionID:   record.SessionID,
+				Source:      record.Source,
+				Destination: record.Destination,
+			},
+		})
+		f.queue.Unlock()
+
+		for f.queue.Len() >= f.readDepth {
+			ready()
+
+			if !f.dryRun {
+				time.Sleep(100 * time.Millisecond)
+			}
+		}
 	}
 }
 
@@ -154,34 +134,20 @@ func (f *fileInputReader) wait() {
 func (f *fileInputReader) Close() error {
 	if atomic.LoadInt32(&f.closed) == 0 {
 		atomic.StoreInt32(&f.closed, 1)
-		f.file.Close()
+		f.reader.Close()
 	}
 
 	return nil
 }
 
 func newFileInputReader(path string, readDepth int, dryRun bool) *fileInputReader {
-	var file io.ReadCloser
-	var err error
-
-	file, err = os.Open(path)
-
+	reader, err := capturefile.Open(path)
 	if err != nil {
-		Debug(0, fmt.Sprintf("[INPUT-FILE] err: %q", err))
+		Debug(0, fmt.Sprintf("[INPUT-FILE] file %s: %v", path, err))
 		return nil
 	}
 
-	r := &fileInputReader{path: path, file: file, closed: 0, readDepth: readDepth, dryRun: dryRun}
-	if strings.HasSuffix(path, ".gz") {
-		gzReader, err := gzip.NewReader(file)
-		if err != nil {
-			Debug(0, fmt.Sprintf("[INPUT-FILE] err: %q", err))
-			return nil
-		}
-		r.reader = bufio.NewReader(gzReader)
-	} else {
-		r.reader = bufio.NewReader(file)
-	}
+	r := &fileInputReader{path: path, reader: reader, readDepth: readDepth, dryRun: dryRun}
 
 	heap.Init(&r.queue)
 
@@ -195,7 +161,7 @@ func newFileInputReader(path string, readDepth int, dryRun bool) *fileInputReade
 // FileInput can read requests generated by FileOutput
 type FileInput struct {
 	mu          sync.Mutex
-	data        chan []byte
+	data        chan *Message
 	exit        chan bool
 	path        string
 	readers     []*fileInputReader
@@ -211,7 +177,7 @@ type FileInput struct {
 // NewFileInput constructor for FileInput. Accepts file path as argument.
 func NewFileInput(path string, loop bool, readDepth int, maxWait time.Duration, dryRun bool) (i *FileInput) {
 	i = new(FileInput)
-	i.data = make(chan []byte, 1000)
+	i.data = make(chan *Message, 1000)
 	i.exit = make(chan bool)
 	i.path = path
 	i.speedFactor = 1
@@ -236,11 +202,11 @@ func (i *FileInput) init() (err error) {
 
 	var matches []string
 
-	if strings.HasPrefix(i.path, "s3://") {
-		log.Fatal("s3:// input is not yet available in SweetEngine")
+	backend, pattern, err := capturefile.Resolve(i.path)
+	if err != nil {
+		log.Fatal("[INPUT-FILE] ", err)
 	}
-
-	if matches, err = filepath.Glob(i.path); err != nil {
+	if matches, err = backend.List(pattern); err != nil {
 		Debug(2, "[INPUT-FILE] Wrong file pattern", i.path, err)
 		return
 	}
@@ -263,14 +229,12 @@ func (i *FileInput) init() (err error) {
 
 // PluginRead reads message from this plugin
 func (i *FileInput) PluginRead() (*Message, error) {
-	var msg Message
 	select {
 	case <-i.exit:
 		return nil, ErrorStopped
-	case buf := <-i.data:
+	case msg := <-i.data:
 		i.stats.Add("read_from", 1)
-		msg.Meta, msg.Data = payloadMetaWithBody(buf)
-		return &msg, nil
+		return msg, nil
 	}
 }
 
@@ -330,7 +294,7 @@ func (i *FileInput) emit() {
 		reader.queue.RLock()
 		payload := heap.Pop(&reader.queue).(*filePayload)
 		i.stats.Add("total_counter", 1)
-		i.stats.Add("total_bytes", int64(len(payload.data)))
+		i.stats.Add("total_bytes", int64(len(payload.msg.Meta)+len(payload.msg.Data)))
 		reader.queue.RUnlock()
 
 		if lastTime != -1 {
@@ -377,7 +341,7 @@ func (i *FileInput) emit() {
 			return
 		default:
 			if !i.dryRun {
-				i.data <- payload.data
+				i.data <- payload.msg
 			}
 		}
 	}
@@ -409,6 +373,9 @@ func (i *FileInput) Close() error {
 
 	close(i.exit)
 	for _, r := range i.readers {
+		if r == nil {
+			continue
+		}
 		r.Close()
 	}
 

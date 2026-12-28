@@ -86,7 +86,9 @@ waits are counted and reported on exit.
   long-lived pooled connections, restart the clients, and raise both session
   timeouts if they can be silent for over 5 minutes.
 - **A connection with missing data ends there.** If capture drops packets, the
-  session is closed rather than replayed with a hole.
+  session is closed rather than replayed with a hole, and a message is logged.
+  Binary mode uses a 32 MB capture buffer; raise it with
+  `--input-raw-buffer-size` if that happens.
 - **No reconnects.** If the target closes a connection or a write fails, the
   rest of that session is skipped, and counted.
 - A connection waiting on a slow target can delay the others.

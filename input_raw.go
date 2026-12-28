@@ -37,6 +37,9 @@ func NewRAWInput(address string, config RAWInputConfig) (i *RAWInput) {
 	i.config = config
 	// Close events are only of use when sessions are replayed.
 	i.config.ReportClose = config.ReportClose || Settings.RecognizeTCPSessions || config.Protocol == tcp.ProtocolBinary
+	if config.Protocol == tcp.ProtocolBinary && i.config.BufferSize == 0 {
+		i.config.BufferSize = binaryBufferSize
+	}
 	i.quit = make(chan bool)
 
 	host, _ports, err := net.SplitHostPort(address)
@@ -89,6 +92,10 @@ func (i *RAWInput) PluginRead() (*Message, error) {
 	case <-i.quit:
 		return nil, ErrorStopped
 	case msgTCP = <-i.listener.Messages():
+		if msgTCP.Closed == tcp.Gap {
+			Debug(0, fmt.Sprintf("[INPUT-RAW] packets from %s to %s were not captured, so the connection's recording ends there. "+
+				"A larger --input-raw-buffer-size may help.", msgTCP.SrcAddr, msgTCP.DstAddr))
+		}
 		if msgTCP.Closed != "" {
 			return sessionEndMessage(msgTCP), nil
 		}
@@ -143,6 +150,11 @@ func rawMessage(m *tcp.Message) *Message {
 		Destination: m.DstAddr,
 	}
 }
+
+// binaryBufferSize is the capture buffer for binary mode, unless one is given.
+// A dropped packet ends a whole connection's capture, and the system default, 2
+// MB on Linux, overflows with a burst of large messages.
+const binaryBufferSize = 32 << 20
 
 // sessionEndMessage reports that a connection closed. Its ID begins like the
 // IDs of the connection's requests, for paths that do not carry SessionID.

@@ -133,7 +133,7 @@ func NewPlugins() *InOutPlugins {
 
 	for _, path := range Settings.OutputFile {
 		if strings.HasPrefix(path, "s3://") {
-			plugins.registerPlugin(NewS3Output, path, &Settings.OutputFileConfig)
+			plugins.registerPlugin(NewS3Output, path, &Settings.OutputFileConfig, &Settings.OutputS3Config)
 		} else {
 			plugins.registerPlugin(NewFileOutput, path, &Settings.OutputFileConfig)
 		}

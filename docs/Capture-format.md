@@ -1,7 +1,8 @@
 # Capture format, version 1
 
 `--output-file` writes this format. `--input-file` reads it, and also reads
-GoReplay's text (`.gor`) files. A `.gz` suffix compresses the whole file with gzip.
+GoReplay's text (`.gor`) files. A `.gz` or `.zst` suffix compresses the whole
+file with gzip or zstd.
 
 The Go package `sweetengine/capturefile` implements it behind the
 `CaptureReader` and `CaptureWriter` interfaces.

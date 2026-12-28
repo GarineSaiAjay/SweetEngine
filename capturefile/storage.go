@@ -8,6 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/klauspost/compress/zstd"
 )
 
 // Backend is a place where captures are stored. Each backend carries the same
@@ -44,36 +46,78 @@ func Resolve(path string) (Backend, string, error) {
 		return Files{}, path, nil
 	case scheme == "file":
 		return Files{}, rest, nil
+	case scheme == "s3":
+		backend, err := DefaultS3()
+		if err != nil {
+			return nil, "", err
+		}
+		return backend, path, nil
 	}
 	return nil, "", fmt.Errorf("%w: %s://", ErrUnsupportedScheme, scheme)
 }
 
-type gzipWriter struct {
-	*gzip.Writer
+type compressor interface {
+	io.WriteCloser
+	Flush() error
+}
+
+type compressedWriter struct {
+	compressor
 	dst io.Closer
 }
 
-func (g gzipWriter) Close() error {
-	err := g.Writer.Close()
-	if cerr := g.dst.Close(); err == nil {
+func (c compressedWriter) Close() error {
+	err := c.compressor.Close()
+	if cerr := c.dst.Close(); err == nil {
 		err = cerr
 	}
 	return err
 }
 
-type gzipReader struct {
-	*gzip.Reader
-	src io.Closer
+type compressedReader struct {
+	io.Reader
+	release func()
+	src     io.Closer
 }
 
-func (g gzipReader) Close() error { return g.src.Close() }
+func (c compressedReader) Close() error {
+	if c.release != nil {
+		c.release()
+	}
+	return c.src.Close()
+}
 
-// Compress wraps dst in the compression that the name's extension asks for.
+// Compress wraps dst in the compression that the name's extension asks for:
+// ".gz" for gzip, ".zst" for zstd. Closing the result closes dst.
 func Compress(name string, dst io.WriteCloser) io.WriteCloser {
-	if strings.HasSuffix(name, ".gz") {
-		return gzipWriter{gzip.NewWriter(dst), dst}
+	switch {
+	case strings.HasSuffix(name, ".gz"):
+		return compressedWriter{gzip.NewWriter(dst), dst}
+	case strings.HasSuffix(name, ".zst"):
+		// The options are fixed and valid, so there is no error to handle.
+		z, _ := zstd.NewWriter(dst, zstd.WithEncoderConcurrency(1))
+		return compressedWriter{z, dst}
 	}
 	return dst
+}
+
+// Decompress is the reverse of Compress. Closing the result closes src.
+func Decompress(name string, src io.ReadCloser) (io.ReadCloser, error) {
+	switch {
+	case strings.HasSuffix(name, ".gz"):
+		gz, err := gzip.NewReader(src)
+		if err != nil {
+			return nil, readError(err, 0)
+		}
+		return compressedReader{Reader: gz, src: src}, nil
+	case strings.HasSuffix(name, ".zst"):
+		z, err := zstd.NewReader(src, zstd.WithDecoderConcurrency(1), zstd.WithDecoderLowmem(true))
+		if err != nil {
+			return nil, readError(err, 0)
+		}
+		return compressedReader{Reader: z, release: z.Close, src: src}, nil
+	}
+	return src, nil
 }
 
 // Open opens a capture for reading.
@@ -82,17 +126,14 @@ func Open(path string) (*Reader, error) {
 	if err != nil {
 		return nil, err
 	}
-	var src io.ReadCloser
-	if src, err = backend.Open(name); err != nil {
+	raw, err := backend.Open(name)
+	if err != nil {
 		return nil, err
 	}
-	if strings.HasSuffix(name, ".gz") {
-		gz, err := gzip.NewReader(src)
-		if err != nil {
-			src.Close()
-			return nil, readError(err, 0)
-		}
-		src = gzipReader{gz, src}
+	src, err := Decompress(name, raw)
+	if err != nil {
+		raw.Close()
+		return nil, err
 	}
 	r, err := NewReader(src)
 	if err != nil {

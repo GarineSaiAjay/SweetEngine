@@ -79,7 +79,7 @@ func TestRoundTrip(t *testing.T) {
 
 func TestFiles(t *testing.T) {
 	want := randomRecords(10)
-	for _, name := range []string{"plain.sweet", "packed.sweet.gz"} {
+	for _, name := range []string{"plain.sweet", "packed.sweet.gz", "packed.sweet.zst"} {
 		path := "file://" + filepath.Join(t.TempDir(), name)
 		w, err := Create(path)
 		if err != nil {
@@ -192,7 +192,7 @@ func TestLegacy(t *testing.T) {
 }
 
 func TestUnknownScheme(t *testing.T) {
-	if _, err := Open("s3://bucket/key"); !errors.Is(err, ErrUnsupportedScheme) {
+	if _, err := Open("ftp://bucket/key"); !errors.Is(err, ErrUnsupportedScheme) {
 		t.Fatal(err)
 	}
 }

@@ -14,13 +14,13 @@ Early development.
 |---|---|
 | Capture and replay of HTTP, file input and output, middleware, Kafka, Elasticsearch | Inherited from GoReplay |
 | [Capture format](docs/Capture-format.md) and storage interfaces | Done |
-| S3 capture and replay | Planned |
+| [S3 capture and replay](docs/S3.md) | Done |
 | Keep-alive TCP session pinning | Planned |
 | Binary protocol replay | Planned |
 
 ## Build
 
-Requires Go 1.21 or later and libpcap headers (`libpcap-dev` on Debian and Ubuntu).
+Requires Go 1.25 or later and libpcap headers (`libpcap-dev` on Debian and Ubuntu).
 
 ```sh
 make build

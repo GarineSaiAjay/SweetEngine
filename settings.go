@@ -95,6 +95,7 @@ type AppSettings struct {
 	InputFileMaxWait   time.Duration `json:"input-file-max-wait"`
 	OutputFile         []string      `json:"output-file"`
 	OutputFileConfig   FileOutputConfig
+	OutputS3Config     S3OutputConfig
 
 	InputRAW       []string `json:"input_raw"`
 	InputRAWConfig RAWInputConfig
@@ -176,7 +177,10 @@ func init() {
 	flag.IntVar(&Settings.OutputFileConfig.QueueLimit, "output-file-queue-limit", 256, "The length of the chunk queue. Default: 256")
 	flag.Var(&Settings.OutputFileConfig.OutputFileMaxSize, "output-file-max-size-limit", "Max size of output file, Default: 1TB")
 
-	flag.StringVar(&Settings.OutputFileConfig.BufferPath, "output-file-buffer", "/tmp", "The path for temporary storing current buffer: \n\tsweet --input-raw :80 --output-file s3://mybucket/logs/%Y-%m-%d.gz --output-file-buffer /mnt/logs")
+	flag.DurationVar(&Settings.OutputS3Config.SegmentAge, "output-s3-segment-age", time.Minute, "For s3:// outputs, upload a segment at least this often.")
+	flag.Var(&Settings.OutputS3Config.PartSize, "output-s3-part-size", "Multipart upload part size, held in memory while uploading. Minimum 5mb. Default: 8mb")
+	flag.StringVar(&Settings.OutputS3Config.SpoolDir, "output-s3-spool", "", "Write segments to this directory first, and upload them in the background. Segments left behind by a restart are uploaded on the next start:\n\tsweet --input-raw :80 --output-file s3://mybucket/logs/%Y-%m-%d/capture.sweet.zst --output-s3-spool /var/spool/sweet")
+	flag.Var(&Settings.OutputS3Config.SpoolLimit, "output-s3-spool-limit", "Largest size of the spool. While it is full, new records are dropped. Default: 1gb")
 
 	flag.BoolVar(&Settings.PrettifyHTTP, "prettify-http", false, "If enabled, will automatically decode requests and responses with: Content-Encoding: gzip and Transfer-Encoding: chunked. Useful for debugging, in conjunction with --output-stdout")
 

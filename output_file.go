@@ -53,7 +53,6 @@ type FileOutputConfig struct {
 	OutputFileMaxSize size.Size     `json:"output-file-max-size-limit"`
 	QueueLimit        int           `json:"output-file-queue-limit"`
 	Append            bool          `json:"output-file-append"`
-	BufferPath        string        `json:"output-file-buffer"`
 	onClose           func(string)
 }
 

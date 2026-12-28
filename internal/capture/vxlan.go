@@ -2,7 +2,6 @@ package capture
 
 import (
 	"errors"
-	"fmt"
 	"github.com/google/gopacket"
 	"github.com/google/gopacket/layers"
 	"net"
@@ -30,7 +29,7 @@ func newVXLANHandler(port int, vnis []int) (*vxlanHandle, error) {
 	vxlanHandle := &vxlanHandle{}
 	con, err := net.ListenUDP("udp", &addr)
 	if err != nil {
-		return nil, fmt.Errorf(err.Error())
+		return nil, err
 	}
 	vxlanHandle.connection = con
 	vxlanHandle.packetChannel = make(chan gopacket.Packet, 1000)

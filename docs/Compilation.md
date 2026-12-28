@@ -1,6 +1,6 @@
 Compile SweetEngine from a checkout of this repository.
 
-You need Go 1.25 or later and the [libpcap](https://www.tcpdump.org/) headers.
+You need Go 1.26 or later and the [libpcap](https://www.tcpdump.org/) headers.
 
 ```bash
 # Debian and Ubuntu. macOS already includes libpcap.

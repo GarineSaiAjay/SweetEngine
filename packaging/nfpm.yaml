@@ -1,0 +1,38 @@
+# Debian and RPM packages, built by scripts/release.sh.
+name: sweetengine
+arch: ${ARCH}
+platform: linux
+version: ${VERSION}
+release: 1
+section: net
+priority: optional
+maintainer: GarineSaiAjay <GarineSaiAjay@users.noreply.github.com>
+description: |
+  Capture live network traffic and replay it against another system.
+  Built on GoReplay. Installs the sweet command.
+homepage: https://github.com/GarineSaiAjay/SweetEngine
+license: LGPL-3.0-only
+contents:
+  - src: ${BUILD}/sweet
+    dst: /usr/bin/sweet
+    file_info:
+      mode: 0755
+  - src: ${BUILD}/THIRD_PARTY_LICENSES.txt
+    dst: /usr/share/doc/sweetengine/THIRD_PARTY_LICENSES.txt
+  - src: README.md
+    dst: /usr/share/doc/sweetengine/README.md
+  - src: CHANGELOG.md
+    dst: /usr/share/doc/sweetengine/CHANGELOG.md
+  - src: SECURITY.md
+    dst: /usr/share/doc/sweetengine/SECURITY.md
+  - src: NOTICE.md
+    dst: /usr/share/doc/sweetengine/NOTICE.md
+  - src: LICENSE.txt
+    dst: /usr/share/doc/sweetengine/LICENSE.txt
+  - src: COPYING
+    dst: /usr/share/doc/sweetengine/COPYING
+  - src: COPYING.LESSER
+    dst: /usr/share/doc/sweetengine/COPYING.LESSER
+  - src: docs/
+    dst: /usr/share/doc/sweetengine/docs/
+    type: tree

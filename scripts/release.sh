@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds release archives in dist/.
+# Builds release archives, and .deb and .rpm packages for Linux, in dist/.
 # Usage: release.sh VERSION [linux] [darwin]
 # Linux binaries are built with Docker. macOS binaries need a Mac.
 set -eu
@@ -9,6 +9,18 @@ platforms=${*:-linux darwin}
 cd "$(dirname "$0")/.."
 rm -rf dist
 mkdir -p dist
+
+nfpm=github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.49.2
+
+# package ARCH DIRECTORY
+package() {
+	config=$2/nfpm.yaml
+	# nfpm does not expand variables in file paths.
+	sed -e "s|\${ARCH}|$1|" -e "s|\${VERSION}|$version|" -e "s|\${BUILD}|$2|" packaging/nfpm.yaml >"$config"
+	for format in deb rpm; do
+		go run "$nfpm" package --config "$config" --packager "$format" --target dist/
+	done
+}
 
 # archive OS ARCH DIRECTORY
 archive() {
@@ -43,13 +55,18 @@ for os in $platforms; do
 			;;
 		esac
 		archive "$os" "$arch" "$build"
+		[ "$os" = linux ] && package "$arch" "$build"
 		rm -rf "$build"
 	done
 done
 
 cd dist
 if command -v sha256sum >/dev/null; then
-	sha256sum ./*.tar.gz >SHA256SUMS
+	sum=sha256sum
 else
-	shasum -a 256 ./*.tar.gz >SHA256SUMS
+	sum="shasum -a 256"
 fi
+# Only the files this run built: there are no packages without Linux.
+for file in ./*.tar.gz ./*.deb ./*.rpm; do
+	[ -e "$file" ] && $sum "$file"
+done >SHA256SUMS

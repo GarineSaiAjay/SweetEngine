@@ -1,5 +1,23 @@
 # Installation
 
+## Homebrew (macOS and Linux)
+
+```sh
+brew install GarineSaiAjay/tap/sweetengine
+```
+
+## Debian, Ubuntu, Fedora and RHEL
+
+Download the package for your machine from the release, then:
+
+```sh
+sudo apt install ./sweetengine_VERSION-1_amd64.deb   # Debian, Ubuntu
+sudo dnf install ./sweetengine-VERSION-1.x86_64.rpm  # Fedora, RHEL
+```
+
+On ARM the files end in `arm64.deb` and `aarch64.rpm`. They are not signed, so
+check them against `SHA256SUMS`, and upgrade by installing the newer file.
+
 ## Release archives
 
 Each release has archives for Linux and macOS, on amd64 and arm64, and a

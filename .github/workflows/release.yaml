@@ -22,7 +22,10 @@ jobs:
     - uses: actions/upload-artifact@v4
       with:
         name: linux
-        path: dist/*.tar.gz
+        path: |
+          dist/*.tar.gz
+          dist/*.deb
+          dist/*.rpm
 
   darwin:
     needs: test
@@ -49,7 +52,7 @@ jobs:
       with:
         path: dist
         merge-multiple: true
-    - run: cd dist && sha256sum *.tar.gz > SHA256SUMS
+    - run: cd dist && sha256sum *.tar.gz *.deb *.rpm > SHA256SUMS
     - run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --draft --title "$GITHUB_REF_NAME"
       env:
         GH_TOKEN: ${{ github.token }}

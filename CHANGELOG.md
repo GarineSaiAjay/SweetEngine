@@ -13,6 +13,7 @@ First release. Built on [GoReplay](https://github.com/buger/goreplay); see
   replayed on its own connection.
 - [Binary protocol replay](docs/Binary.md) for gRPC and other TCP protocols.
 - `sweet version`.
+- HTTP/2-aware replay, so that gRPC follows the target's flow control.
 
 ### Fixed
 - Data races in file input and packet capture.

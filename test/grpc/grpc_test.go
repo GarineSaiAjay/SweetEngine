@@ -150,7 +150,7 @@ func TestReplayGRPC(t *testing.T) {
 		for c, conn := range conns {
 			name := fmt.Sprintf("client%d-call%d", c, i)
 			if i == calls-1 {
-				name += strings.Repeat("x", 200<<10) // spans many frames
+				name += strings.Repeat("x", 1<<20) // far more than a flow control window
 			}
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			// An unknown service is answered with NotFound, which is fine.

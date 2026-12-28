@@ -19,13 +19,36 @@ sudo ./sweet --input-raw :50051 --input-raw-protocol binary \
 
 # Replay with the recorded timing, holding back until the server has replied
 ./sweet --input-file capture.sweet --output-binary staging:50051 \
-  --output-binary-wait bytes
+  --output-binary-wait reply
 ```
 
 `--input-raw` can also replay directly with `--output-binary`. Change replay
 speed as usual, with `--input-file "capture.sweet|200%"`.
 
+## HTTP/2 and gRPC
+
+Plaintext HTTP/2 is recognised from the start of a connection, and SweetEngine
+then acts as the client instead of copying bytes:
+
+- Data is sent only as the target's flow control windows allow.
+- The target's settings and pings are answered, and its data acknowledged.
+  Captured window updates, pings and acknowledgements are not sent.
+- A request waits until the responses the original client had received before it
+  have arrived, unless `--output-binary-wait` is `none`. `reply` and `bytes`
+  behave the same.
+- The connection is closed only after the requests sent on it are answered.
+
+Waiting for responses needs `--input-raw-track-response` while capturing.
+Without it, requests follow the recorded timing.
+
+Within a stream, the client's messages do not wait for the server's, so a
+bidirectional call in which the client answers the server may not replay
+faithfully. The target's limits on frame size, concurrent streams and header
+table size are assumed to match the original server's.
+
 ## Waiting for the server
+
+This applies to protocols other than HTTP/2.
 
 Data that followed a server reply in the capture can be held back until the
 target replies:
@@ -34,9 +57,10 @@ target replies:
 |---|---|---|
 | `none` (default) | Nothing: recorded timing only | Protocols that do not wait for replies |
 | `reply` | Any data from the server | Simple request and response protocols |
-| `bytes` | As much data as the server sent in the capture | gRPC, HTTP/2, and other protocols with flow control |
+| `bytes` | As much data as the server sent in the capture | Protocols whose replies are the same size each time |
 
-`bytes` is the strictest. If the target sends less than the original did, the
+`bytes` is the strictest. A protocol whose replies vary in size, or which has
+its own flow control, can stall it. If the target sends less than the original did, the
 wait ends after `--output-binary-timeout` (5s) and replay carries on. Timed out
 waits are counted and reported on exit.
 

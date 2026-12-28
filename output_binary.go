@@ -1,6 +1,7 @@
 package sweetengine
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -19,7 +20,8 @@ const (
 
 // Encoder writes captured client data to a replayed connection. Each session
 // has its own, so an implementation for a particular protocol can keep state,
-// such as to replace a login with a fresh one.
+// such as to replace a login with a fresh one. Without one, data is sent as it
+// was captured, except for HTTP/2, which follows the target's flow control.
 type Encoder interface {
 	Encode(w io.Writer, chunk []byte) error
 }
@@ -63,8 +65,7 @@ type BinaryOutputConfig struct {
 	SessionTimeout time.Duration `json:"output-binary-session-timeout"`
 	Debug          bool          `json:"output-binary-debug"`
 	TrackResponses bool          `json:"output-binary-track-response"`
-	// NewEncoder makes the encoder for a session. By default data is sent as
-	// captured.
+	// NewEncoder, if set, makes the encoder for each session.
 	NewEncoder func() Encoder `json:"-"`
 }
 
@@ -97,6 +98,61 @@ type binarySession struct {
 	received atomic.Int64
 	arrived  chan struct{} // signals that received grew, or reading ended
 	readDone chan struct{}
+
+	// Until the client's first data shows the protocol, what the target sends
+	// is kept in early.
+	mu      sync.Mutex
+	decided bool
+	early   []byte
+	h2      *http2Replay
+}
+
+// maxEarly is the most kept from the target before the client has sent data.
+const maxEarly = 64 << 10
+
+// observe passes what the target sends to the protocol handler, if any.
+func (s *binarySession) observe(data []byte) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	switch {
+	case s.h2 != nil:
+		s.h2.Received(data)
+	case !s.decided && len(s.early) < maxEarly:
+		s.early = append(s.early, data...)
+	}
+}
+
+// decide settles the protocol, replaying it as HTTP/2 if h2 is not nil.
+func (s *binarySession) decide(h2 *http2Replay) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.decided, s.h2 = true, h2
+	if h2 != nil {
+		h2.Received(s.early)
+	}
+	s.early = nil
+}
+
+func (s *binarySession) closed() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.h2 != nil {
+		s.h2.Closed()
+	}
+}
+
+// connWriter lets a protocol handler write from two goroutines.
+type connWriter struct {
+	mu      sync.Mutex
+	conn    net.Conn
+	timeout time.Duration
+}
+
+func (w *connWriter) Write(p []byte) (int, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.conn.SetWriteDeadline(time.Now().Add(w.timeout))
+	return w.conn.Write(p)
 }
 
 var _ PluginReadWriter = (*BinaryOutput)(nil)
@@ -125,9 +181,6 @@ func NewBinaryOutput(address string, config *BinaryOutputConfig) PluginReadWrite
 	}
 	if c.Wait == "" {
 		c.Wait = WaitNone
-	}
-	if c.NewEncoder == nil {
-		c.NewEncoder = func() Encoder { return rawEncoder{} }
 	}
 	if c.TrackResponses {
 		o.responses = make(chan *Message, 1000)
@@ -245,7 +298,11 @@ func (o *BinaryOutput) run(s *binarySession) {
 	defer conn.Close()
 	go o.read(s, conn)
 
-	encoder := o.config.NewEncoder()
+	out := &connWriter{conn: conn, timeout: o.config.Timeout}
+	var encoder Encoder // made when the client first sends
+	var h2 *http2Replay
+	var captured []byte // server data seen before then
+
 	var expected int64 // bytes the server sent in the capture
 	var seen int64     // bytes received by the end of the last wait
 	awaiting := false  // the server replied since data was last sent
@@ -272,23 +329,59 @@ func (o *BinaryOutput) run(s *binarySession) {
 
 	for msg := range s.queue {
 		if msg.Meta[0] == RawServerPayload {
-			expected += int64(len(msg.Data))
-			awaiting = true
+			switch {
+			case h2 != nil:
+				h2.Captured(msg.Data)
+			default:
+				expected += int64(len(msg.Data))
+				awaiting = true
+				if encoder == nil && len(captured) < maxEarly {
+					captured = append(captured, msg.Data...)
+				}
+			}
 			continue
 		}
-		wait()
-		conn.SetWriteDeadline(time.Now().Add(o.config.Timeout))
-		if err := encoder.Encode(conn, msg.Data); err != nil {
+
+		if encoder == nil && h2 == nil {
+			switch {
+			case o.config.NewEncoder != nil:
+				encoder = o.config.NewEncoder()
+				s.decide(nil)
+			case bytes.HasPrefix(msg.Data, []byte(http2Preface)):
+				h2 = newHTTP2Replay(out, o.config.Timeout, o.config.Wait != WaitNone,
+					func() { o.waitTimeouts.Add(1) })
+				h2.Captured(captured)
+				s.decide(h2)
+			default:
+				encoder = rawEncoder{}
+				s.decide(nil)
+			}
+			captured = nil
+		}
+
+		if h2 != nil {
+			err = h2.Encode(msg.Data)
+		} else {
+			wait()
+			err = encoder.Encode(out, msg.Data)
+		}
+		if err != nil {
 			o.fail(s, err)
 			return
 		}
 	}
 
 	// Finish sending, then let the server answer before closing.
+	if h2 != nil {
+		h2.awaitResponses()
+	}
+	// Finish sending, then let the server answer before closing.
 	if c, ok := conn.(interface{ CloseWrite() error }); ok {
 		c.CloseWrite()
 	}
-	wait()
+	if h2 == nil {
+		wait()
+	}
 	select {
 	case <-s.readDone:
 	case <-time.After(o.config.Timeout):
@@ -317,10 +410,12 @@ func (o *BinaryOutput) await(s *binarySession, n int64) bool {
 // read consumes what the server sends, so that it is never blocked.
 func (o *BinaryOutput) read(s *binarySession, conn net.Conn) {
 	defer close(s.readDone)
+	defer s.closed()
 	buf := make([]byte, 32<<10)
 	for {
 		n, err := conn.Read(buf)
 		if n > 0 {
+			s.observe(buf[:n])
 			s.received.Add(int64(n))
 			signal(s.arrived)
 			if o.responses != nil {

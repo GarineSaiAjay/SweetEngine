@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"sort"
 	"sweetengine/proto"
+	"sync"
 	"time"
 	"unsafe"
 )
@@ -207,6 +208,8 @@ type HintStart func(*Packet) (IsRequest, IsOutgoing bool)
 // MessageParser holds data of all tcp messages in progress(still receiving/sending packets).
 // message is identified by its source port and dst port, and last 4bytes of src IP.
 type MessageParser struct {
+	mu sync.Mutex // guards m and the messages in it
+
 	m map[uint64]*Message
 
 	messageExpire  time.Duration // the maximum time to wait for the final packet, minimum is 100ms
@@ -250,11 +253,8 @@ func NewMessageParser(messages chan *Message, ports []uint16, ips []net.IP, mess
 	return parser
 }
 
-var packetLen int
-
 // Packet returns packet handler
 func (parser *MessageParser) PacketHandler(packet *PcapPacket) {
-	packetLen++
 	parser.packets <- packet
 }
 
@@ -316,6 +316,9 @@ func (parser *MessageParser) processPacket(pckt *Packet) {
 	if pckt == nil {
 		return
 	}
+
+	parser.mu.Lock()
+	defer parser.mu.Unlock()
 
 	// Trying to build unique hash, but there is small chance of collision
 	// No matter if it is request or response, all packets in the same message have same
@@ -407,31 +410,28 @@ func (parser *MessageParser) Emit(m *Message) {
 
 	delete(parser.m, m.packets[0].MessageID())
 
-	parser.messages <- m
+	parser.messages <- m // m must not be touched after this
 }
 
 func GetUnexportedField(field reflect.Value) interface{} {
 	return reflect.NewAt(field.Type(), unsafe.Pointer(field.UnsafeAddr())).Elem().Interface()
 }
 
-var failMsg int
-
 func (parser *MessageParser) timer(now time.Time) {
-	packetLen = 0
+	parser.mu.Lock()
+	defer parser.mu.Unlock()
 
 	packetQueueLen.Set(int64(len(parser.packets)))
 	messageQueueLen.Set(int64(len(parser.m)))
 
-	for _, m := range parser.m {
+	for id, m := range parser.m {
 		if now.Sub(m.End) > parser.messageExpire {
 			m.TimedOut = true
 			stats.Add("message_timeout_count", 1)
-			failMsg++
+			delete(parser.m, id)
 			if parser.End == nil || parser.allowIncompete {
 				parser.Emit(m)
 			}
-
-			delete(parser.m, m.packets[0].MessageID())
 		}
 	}
 }

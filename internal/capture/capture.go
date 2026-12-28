@@ -15,6 +15,7 @@ import (
 	"sweetengine/internal/tcp"
 	"sweetengine/proto"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -88,7 +89,7 @@ type Listener struct {
 
 	closeDone chan struct{}
 	quit      chan struct{}
-	closed    bool
+	closed    atomic.Bool
 }
 
 type packetHandle struct {
@@ -206,7 +207,7 @@ func (l *Listener) Listen(ctx context.Context) (err error) {
 		for {
 			time.Sleep(time.Second)
 
-			if l.closed {
+			if l.closed.Load() {
 				return
 			}
 
@@ -268,7 +269,7 @@ func (l *Listener) Listen(ctx context.Context) (err error) {
 	case <-l.closeDone: // all handles closed voluntarily
 	}
 
-	l.closed = true
+	l.closed.Store(true)
 	return
 }
 

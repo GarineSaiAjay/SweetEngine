@@ -261,51 +261,6 @@ func BenchmarkPacketParseAndSort(b *testing.B) {
 	}
 }
 
-func BenchmarkMessageParserWithoutHint(b *testing.B) {
-	var chunk = []byte("111111111111111111111111111111")
-	packets := GetPackets(true, 1, 1000, chunk)
-	p := NewMessageParser(nil, nil, nil, 2*time.Second, false)
-	b.ResetTimer()
-	b.ReportMetric(float64(1000), "packets/op")
-	for i := 0; i < b.N; i++ {
-		for _, v := range packets {
-			p.processPacket(v)
-		}
-		p.Read()
-	}
-}
-
-func BenchmarkMessageParserWithHint(b *testing.B) {
-	var buf [1002][]byte
-	var chunk = []byte("1e\r\n111111111111111111111111111111\r\n")
-	buf[0] = []byte("HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nTransfer-Encoding: chunked\r\n\r\n")
-	for i := 1; i < 1000; i++ {
-		buf[i] = chunk
-	}
-	buf[1001] = []byte("0\r\n\r\n")
-	packets := make([]*Packet, len(buf))
-	for i := 0; i < len(buf); i++ {
-		packets[i] = GetPackets(false, 1, 1, buf[i])[0]
-	}
-
-	parser := NewMessageParser(nil, nil, nil, 2*time.Second, false)
-	parser.Start = func(pckt *Packet) (bool, bool) {
-		return false, proto.HasResponseTitle(pckt.Payload)
-	}
-	parser.End = func(m *Message) bool {
-		return proto.HasFullPayload(m, m.PacketData()...)
-	}
-	b.ResetTimer()
-	b.ReportMetric(float64(len(packets)), "packets/op")
-	b.ReportMetric(float64(1000), "chunks/op")
-	for i := 0; i < b.N; i++ {
-		for j := range packets {
-			parser.processPacket(packets[j])
-		}
-		parser.Read()
-	}
-}
-
 func BenchmarkNewAndParsePacket(b *testing.B) {
 	data := append(generateHeader(true, 1024, 10), make([]byte, 10)...)
 	b.ResetTimer()

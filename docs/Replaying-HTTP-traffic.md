@@ -4,7 +4,7 @@ SweetEngine can replay HTTP traffic using `--output-http` option:
 sudo ./sweet --input-raw :8000 --output-http="http://staging.env"
 ```
 
-You can [filter](Request filtering), [rate limit](Rate limiting) and [rewrite](Request rewriting) requests on the fly. 
+You can [filter](Request-filtering.md), [rate limit](Rate-limiting.md) and [rewrite](Request-rewriting.md) requests on the fly. 
 
 ### HTTP output workers
 By default SweetEngine creates a dynamic pool of workers: it starts with 10 and creates more HTTP output workers when the HTTP output queue length is greater than 10.  The number of workers created (N) is equal to the queue length at the time which it is checked and found to have a length greater than 10. The queue length is checked every time a message is written to the HTTP output queue.  No more workers will be spawned until that request to spawn N workers is satisfied.  If a dynamic worker cannot process a message at that time, it will sleep for 100 milliseconds. If a dynamic worker cannot process a message for 2 seconds it dies.
@@ -43,4 +43,4 @@ If you app accepts traffic from multiple domains, and you want to keep original 
 
 
 ***
-You may also read about [[Saving and Replaying from file]]
+You may also read about [Saving and Replaying from file](Saving-and-Replaying-from-file.md)

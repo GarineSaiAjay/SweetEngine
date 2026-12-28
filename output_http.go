@@ -344,12 +344,16 @@ func NewHTTPClient(config *HTTPOutputConfig) *HTTPClient {
 			return nil
 		},
 	}
+	// Keep every connection a worker has used for its next request. The default
+	// of two per host opens and closes connections constantly under load, which
+	// the target eventually refuses.
+	transport = http.DefaultTransport.(*http.Transport).Clone() // not the shared one
+	transport.MaxIdleConns = 0                                  // no limit
+	transport.MaxIdleConnsPerHost = 1000
 	if config.SkipVerify {
-		// clone to avoid modifying global default RoundTripper
-		transport = http.DefaultTransport.(*http.Transport).Clone()
 		transport.TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
-		client.Client.Transport = transport
 	}
+	client.Client.Transport = transport
 
 	return client
 }
@@ -405,10 +409,8 @@ func (c *HTTPClient) Send(data []byte) ([]byte, error) {
 	if c.config.TrackResponses {
 		return httputil.DumpResponse(resp, true)
 	}
-	if c.session {
-		// The connection is only reused once the response has been read.
-		_, _ = io.Copy(io.Discard, resp.Body)
-	}
+	// The connection is only reused once the response has been read.
+	_, _ = io.Copy(io.Discard, resp.Body)
 	_ = resp.Body.Close()
 	return nil, nil
 }

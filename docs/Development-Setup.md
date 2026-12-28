@@ -1,6 +1,6 @@
 ## Setup
 
-Clone this repository, then install Go 1.21 or later and the libpcap headers (see [[Compilation]]).
+Clone this repository, then install Go 1.21 or later and the libpcap headers (see [Compilation](Compilation.md)).
 
 ## Testing
 

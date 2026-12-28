@@ -5,9 +5,9 @@ Simplest setup will be:
 # Run on servers where you want to catch traffic. You can run it on every `web` machine.
 sudo sweet --input-raw :80 --output-http http://staging.com
 ```
-It will record and replay traffic from the same machine. However, it is possible to use [[Aggregator-forwarder setup]], when SweetEngine on your web machines forward traffic to SweetEngine aggregator instance running on the separate server.
+It will record and replay traffic from the same machine. However, it is possible to use [Aggregator-forwarder setup](Distributed-configuration.md), when SweetEngine on your web machines forward traffic to SweetEngine aggregator instance running on the separate server.
 
-> You may notice that it require `sudo`: to analyze network SweetEngine need permissions which available only to root users. However, it is possible to configure SweetEngine [beign run for non-root users](Running as a non-root user).
+> You may notice that it require `sudo`: to analyze network SweetEngine need permissions which available only to root users. However, it is possible to configure SweetEngine [beign run for non-root users](Running-as-non-root-user.md).
 
 
 ### Forwarding to multiple addresses
@@ -35,7 +35,7 @@ By default, SweetEngine will use `libpcap` for intercepting traffic, it should w
 sudo sweet --input-raw :80 --input-raw-engine "raw_socket" --output-http "http://staging.com"
 ```
 
-You can read more about [[Replaying HTTP traffic]].
+You can read more about [Replaying HTTP traffic](Replaying-HTTP-traffic.md).
 
 You can use VXLAN or traffic mirroring from AWS to capture the traffic. The 4789 UDP port will be opened and that works as you are launched SweetEngine on the source machine.
 
@@ -51,4 +51,4 @@ You can use `--input-raw-realip-header` option to specify header name: If not bl
 
 ***
 
-Also you may want to know about [[Rate limiting]], [[Request rewriting]] and [[Request filtering]]
+Also you may want to know about [Rate limiting](Rate-limiting.md), [Request rewriting](Request-rewriting.md) and [Request filtering](Request-filtering.md)

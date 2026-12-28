@@ -148,6 +148,7 @@ func init() {
 	flag.BoolVar(&Settings.OutputStdout, "output-stdout", false, "Used for testing inputs. Just prints to console data coming from inputs.")
 	flag.BoolVar(&Settings.OutputNull, "output-null", false, "Used for testing inputs. Drops all requests.")
 
+	flag.Var(&MultiOption{&Settings.InputHTTP}, "input-http", "Accept requests to replay over HTTP on the given address:\n\tsweet --input-http :28019 --output-http staging.com")
 	flag.Var(&MultiOption{&Settings.InputTCP}, "input-tcp", "Used for internal communication between SweetEngine instances. Example: \n\t# Receive requests from other SweetEngine instances on 28020 port, and redirect output to staging\n\tsweet --input-tcp :28020 --output-http staging.com")
 	flag.BoolVar(&Settings.InputTCPConfig.Secure, "input-tcp-secure", false, "Turn on TLS security. Do not forget to specify certificate and key files.")
 	flag.StringVar(&Settings.InputTCPConfig.CertificatePath, "input-tcp-certificate", "", "Path to PEM encoded certificate file. Used when TLS turned on.")

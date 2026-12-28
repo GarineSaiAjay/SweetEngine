@@ -2,22 +2,24 @@ SweetEngine is an open-source tool for capturing and replaying live HTTP traffic
 
 Read for more info:
 
-* [[Getting Started]]
-* [[The Basics]]
-* [[Capturing and replaying traffic]]
-* [[Replaying HTTP traffic]]
-* [[Saving and Replaying from file]]
-* [[S3]]
-* [[Sessions]]
-* [[Binary]]
-* [Performance testing](Saving-and-Replaying-from-file#performance-testing)
-* [[Rate limiting]]
-* [[Request filtering]]
-* [[Request rewriting]]
-* [[Middleware]]
-* [[Distributed configuration]]
-* [[Exporting to ElasticSearch]]
-* [[FAQ]]
-* [[Troubleshooting]]
+* [Installation](Installation.md)
+* [Getting Started](getting-started/tutorial.md)
+* [The Basics](getting-started/basics.md)
+* [Capturing and replaying traffic](Capturing-and-replaying-traffic.md)
+* [Replaying HTTP traffic](Replaying-HTTP-traffic.md)
+* [Saving and Replaying from file](Saving-and-Replaying-from-file.md)
+* [S3](S3.md)
+* [Sessions](Sessions.md)
+* [Binary](Binary.md)
+* [Performance testing](Saving-and-Replaying-from-file.md#performance-testing)
+* [Rate limiting](Rate-limiting.md)
+* [Request filtering](Request-filtering.md)
+* [Request rewriting](Request-rewriting.md)
+* [Middleware](Middleware.md)
+* [Distributed configuration](Distributed-configuration.md)
+* [Exporting to ElasticSearch](Exporting-to-ElasticSearch.md)
+* [FAQ](FAQ.md)
+* [Troubleshooting](Troubleshooting.md)
+* [Benchmarks](Benchmarks.md)
 
-Next: [Getting Started](Getting-Started)
+Next: [Getting Started](getting-started/tutorial.md)

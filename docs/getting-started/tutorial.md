@@ -2,7 +2,7 @@
 To start working with SweetEngine, you need to have a web server running on your machine, and a terminal to run commands. If you are just poking around, you can quickly start the server by calling `sweet file-server :8000`, this will start a simple file server of the current directory on port `8000`. 
 
 ### Installing SweetEngine
-Build the `sweet` binary from source: see [[Compilation]].
+Build the `sweet` binary from source: see [Compilation](../Compilation.md).
 
 Once the archive is downloaded and uncompressed, you can run SweetEngine from the current directory, or you may want to copy binary to your PATH (for Linux and Mac OS it can be `/usr/local/bin`).
 
@@ -13,7 +13,7 @@ This command says to listen for all network activity happening on port 8000 and 
 If you are familiar with `tcpdump`, we are going to implement similar functionality. 
 
 > You may notice that it uses `sudo` and asks for the password: to analyze network, SweetEngine needs permissions which are available only to super users.
-> However, it is possible to configure SweetEngine [being run for non-root users](Running-as-non-root-user).
+> However, it is possible to configure SweetEngine [being run for non-root users](../Running-as-non-root-user.md).
 
 
 Make a few requests by opening `http://localhost:8000` in your browser, or just by calling curl in terminal `curl http://localhost:8000`. You should see that `sweet` outputs all the HTTP requests and responses right to the terminal window where it is running. 
@@ -36,7 +36,7 @@ First use `--output-file` to save them: `sudo ./sweet --input-raw :8000 --output
 
 Let's re-run SweetEngine, but now to replay requests from file: `./sweet --input-file requests.sweet --output-http="http://localhost:8001"`. You should see all the recorded requests coming to the second server, and they will be replayed in the same order and with exactly same timing as they were recorded.
 
-Next: [[The Basics]]
+Next: [The Basics](basics.md)
 
 ### Watch an overview:
 

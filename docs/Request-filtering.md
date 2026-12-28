@@ -32,4 +32,4 @@ sweet --input-raw :80 --output-http "http://staging.server" \
 
 
 -----
-You may also read about [[Request rewriting]], [[Rate limiting]] and [[Middleware]]
+You may also read about [Request rewriting](Request-rewriting.md), [Rate limiting](Rate-limiting.md) and [Middleware](Middleware.md)

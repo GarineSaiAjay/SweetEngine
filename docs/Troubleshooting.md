@@ -87,4 +87,4 @@ By default Go based version used, but ins some cases [it switches to CGO based](
 
 
 
-Also, see [[FAQ]]
+Also, see [FAQ](FAQ.md)

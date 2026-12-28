@@ -71,4 +71,4 @@ Imagine that you have auth system that randomly generate access tokens, which us
 
 ***
 
-You may also read about [[Request filtering]], [[Rate limiting]] and [[Request rewriting]].
+You may also read about [Request filtering](Request-filtering.md), [Rate limiting](Rate-limiting.md) and [Request rewriting](Request-rewriting.md).

@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.0 (unreleased)
+## 0.1.0 (2026-12-28)
 
 First release. Built on [GoReplay](https://github.com/buger/goreplay); see
 [NOTICE.md](NOTICE.md).

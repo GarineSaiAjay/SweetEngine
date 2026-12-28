@@ -1,6 +1,6 @@
 BIN := sweet
 VERSION ?= 0.1.0-dev
-LDFLAGS := -ldflags "-X sweetengine.VERSION=$(VERSION)"
+LDFLAGS := -ldflags "-X github.com/GarineSaiAjay/SweetEngine.VERSION=$(VERSION)"
 
 .PHONY: build release bench test test-grpc vet fmt clean
 

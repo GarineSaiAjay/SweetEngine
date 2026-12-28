@@ -3,7 +3,7 @@ package tcp
 import (
 	"bytes"
 
-	"sweetengine/proto"
+	"github.com/GarineSaiAjay/SweetEngine/proto"
 )
 
 // splitPipelined divides a packet that carries several HTTP requests, so that

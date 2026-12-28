@@ -3,7 +3,7 @@ ARG VERSION=0.1.0-dev
 RUN apk add --no-cache build-base libpcap-dev linux-headers ca-certificates
 WORKDIR /src
 COPY . .
-RUN go build -trimpath -ldflags "-s -w -X sweetengine.VERSION=${VERSION} -extldflags '-static'" -o /out/sweet ./cmd/sweet
+RUN go build -trimpath -ldflags "-s -w -X github.com/GarineSaiAjay/SweetEngine.VERSION=${VERSION} -extldflags '-static'" -o /out/sweet ./cmd/sweet
 RUN sh scripts/third-party-licenses.sh /out/THIRD_PARTY_LICENSES.txt
 
 # The binary and its notices alone, for release archives:

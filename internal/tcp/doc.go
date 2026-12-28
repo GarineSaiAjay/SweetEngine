@@ -6,7 +6,7 @@ the packets are parsed by following TCP way(https://en.wikipedia.org/wiki/Transm
 
 example:
 
-import "sweetengine/tcp"
+import "github.com/GarineSaiAjay/SweetEngine/tcp"
 
 messageExpire := time.Second*5
 maxSize := 5 << 20

@@ -2,10 +2,10 @@ package sweetengine
 
 import (
 	"encoding/json"
+	"github.com/GarineSaiAjay/SweetEngine/internal/byteutils"
+	"github.com/GarineSaiAjay/SweetEngine/proto"
 	"log"
 	"strings"
-	"sweetengine/internal/byteutils"
-	"sweetengine/proto"
 	"time"
 
 	"github.com/Shopify/sarama"

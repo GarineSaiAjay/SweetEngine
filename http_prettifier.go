@@ -4,10 +4,10 @@ import (
 	"bytes"
 	"compress/gzip"
 	"fmt"
+	"github.com/GarineSaiAjay/SweetEngine/proto"
 	"io/ioutil"
 	"net/http/httputil"
 	"strconv"
-	"sweetengine/proto"
 )
 
 func prettifyHTTP(p []byte) []byte {

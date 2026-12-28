@@ -14,8 +14,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"sweetengine/capturefile"
-	"sweetengine/internal/size"
+	"github.com/GarineSaiAjay/SweetEngine/capturefile"
+	"github.com/GarineSaiAjay/SweetEngine/internal/size"
 )
 
 // S3OutputConfig holds the settings specific to s3:// outputs. Segment size

@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"sweetengine/internal/size"
+	"github.com/GarineSaiAjay/SweetEngine/internal/size"
 )
 
 // DEMO indicates that SweetEngine is running in demo mode

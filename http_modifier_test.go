@@ -2,7 +2,7 @@ package sweetengine
 
 import (
 	"bytes"
-	"sweetengine/proto"
+	"github.com/GarineSaiAjay/SweetEngine/proto"
 	"testing"
 )
 

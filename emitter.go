@@ -2,9 +2,9 @@ package sweetengine
 
 import (
 	"fmt"
+	"github.com/GarineSaiAjay/SweetEngine/internal/byteutils"
 	"hash/fnv"
 	"io"
-	"sweetengine/internal/byteutils"
 	"sync"
 
 	"github.com/coocood/freecache"

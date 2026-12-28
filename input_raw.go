@@ -3,13 +3,13 @@ package sweetengine
 import (
 	"context"
 	"fmt"
+	"github.com/GarineSaiAjay/SweetEngine/internal/capture"
+	"github.com/GarineSaiAjay/SweetEngine/internal/tcp"
+	"github.com/GarineSaiAjay/SweetEngine/proto"
 	"log"
 	"net"
 	"strconv"
 	"strings"
-	"sweetengine/internal/capture"
-	"sweetengine/internal/tcp"
-	"sweetengine/proto"
 	"sync"
 )
 

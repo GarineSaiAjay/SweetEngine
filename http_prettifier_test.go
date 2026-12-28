@@ -3,8 +3,8 @@ package sweetengine
 import (
 	"bytes"
 	"compress/gzip"
+	"github.com/GarineSaiAjay/SweetEngine/proto"
 	"strconv"
-	"sweetengine/proto"
 	"testing"
 )
 

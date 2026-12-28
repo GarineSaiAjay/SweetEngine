@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"sweetengine/internal/capture"
-	"sweetengine/internal/tcp"
+	"github.com/GarineSaiAjay/SweetEngine/internal/capture"
+	"github.com/GarineSaiAjay/SweetEngine/internal/tcp"
 )
 
 // replayTarget records which connection each request arrived on.

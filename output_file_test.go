@@ -2,13 +2,13 @@ package sweetengine
 
 import (
 	"fmt"
+	"github.com/GarineSaiAjay/SweetEngine/capturefile"
+	"github.com/GarineSaiAjay/SweetEngine/internal/size"
 	"io"
 	"math/rand"
 	"os"
 	"reflect"
 	"sort"
-	"sweetengine/capturefile"
-	"sweetengine/internal/size"
 	"sync"
 	"sync/atomic"
 	"testing"

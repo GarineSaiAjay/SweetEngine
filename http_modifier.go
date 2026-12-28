@@ -3,9 +3,9 @@ package sweetengine
 import (
 	"bytes"
 	"encoding/base64"
+	"github.com/GarineSaiAjay/SweetEngine/proto"
 	"hash/fnv"
 	"strings"
-	"sweetengine/proto"
 )
 
 type HTTPModifier struct {

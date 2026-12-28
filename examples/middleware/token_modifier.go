@@ -24,8 +24,8 @@ import (
 	"bytes"
 	"encoding/hex"
 	"fmt"
+	"github.com/GarineSaiAjay/SweetEngine/proto"
 	"os"
-	"sweetengine/proto"
 )
 
 // requestID -> originalToken

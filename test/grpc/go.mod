@@ -1,4 +1,4 @@
-module sweetengine/test/grpc
+module github.com/GarineSaiAjay/SweetEngine/test/grpc
 
 go 1.26.0
 

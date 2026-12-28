@@ -2,10 +2,10 @@ package sweetengine
 
 import (
 	"encoding/json"
+	"github.com/GarineSaiAjay/SweetEngine/proto"
 	"log"
 	"net/url"
 	"strings"
-	"sweetengine/proto"
 	"time"
 
 	elastigo "github.com/mattbaird/elastigo/lib"

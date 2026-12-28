@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"sweetengine/capturefile"
+	"github.com/GarineSaiAjay/SweetEngine/capturefile"
 )
 
 // memoryBackend stores objects in memory, and can be made unavailable.

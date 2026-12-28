@@ -3,7 +3,7 @@ package tcp
 import (
 	"bytes"
 	"encoding/binary"
-	"sweetengine/proto"
+	"github.com/GarineSaiAjay/SweetEngine/proto"
 
 	// "runtime"
 	"testing"

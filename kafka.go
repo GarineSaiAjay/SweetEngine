@@ -8,9 +8,9 @@ import (
 	"crypto/x509"
 	"errors"
 	"fmt"
+	"github.com/GarineSaiAjay/SweetEngine/proto"
 	"io/ioutil"
 	"log"
-	"sweetengine/proto"
 
 	"github.com/Shopify/sarama"
 	"github.com/xdg-go/scram"

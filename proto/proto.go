@@ -19,7 +19,7 @@ package proto
 import (
 	"bufio"
 	"bytes"
-	"sweetengine/internal/byteutils"
+	"github.com/GarineSaiAjay/SweetEngine/internal/byteutils"
 
 	_ "fmt"
 	"net/http"

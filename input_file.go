@@ -13,7 +13,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"sweetengine/capturefile"
+	"github.com/GarineSaiAjay/SweetEngine/capturefile"
 )
 
 type filePayload struct {

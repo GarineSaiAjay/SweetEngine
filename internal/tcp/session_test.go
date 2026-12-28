@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"sweetengine/proto"
+	"github.com/GarineSaiAjay/SweetEngine/proto"
 )
 
 func packet(at int, seq uint32, flags string, payload string) *Packet {

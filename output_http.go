@@ -16,7 +16,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"sweetengine/internal/size"
+	"github.com/GarineSaiAjay/SweetEngine/internal/size"
 )
 
 const (

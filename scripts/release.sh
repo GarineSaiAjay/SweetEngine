@@ -34,7 +34,7 @@ for os in $platforms; do
 			[ "$arch" = amd64 ] && clang_arch=x86_64
 			mkdir -p "$build"
 			CGO_ENABLED=1 GOOS=darwin GOARCH=$arch CC="clang -arch $clang_arch" MACOSX_DEPLOYMENT_TARGET=13.0 \
-				go build -trimpath -ldflags "-s -w -X sweetengine.VERSION=$version" -o "$build/sweet" ./cmd/sweet
+				go build -trimpath -ldflags "-s -w -X github.com/GarineSaiAjay/SweetEngine.VERSION=$version" -o "$build/sweet" ./cmd/sweet
 			sh scripts/third-party-licenses.sh "$build/THIRD_PARTY_LICENSES.txt"
 			;;
 		*)

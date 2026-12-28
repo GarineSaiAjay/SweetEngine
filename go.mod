@@ -1,4 +1,4 @@
-module sweetengine
+module github.com/GarineSaiAjay/SweetEngine
 
 go 1.26.0
 

@@ -3,6 +3,7 @@ package sweetengine
 import (
 	"errors"
 	"fmt"
+	"github.com/GarineSaiAjay/SweetEngine/internal/size"
 	"log"
 	"math/rand"
 	"os"
@@ -11,11 +12,10 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"sweetengine/internal/size"
 	"sync"
 	"time"
 
-	"sweetengine/capturefile"
+	"github.com/GarineSaiAjay/SweetEngine/capturefile"
 )
 
 var letters = []rune("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ")

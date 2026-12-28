@@ -1,0 +1,12 @@
+kind: ClusterRoleBinding
+apiVersion: rbac.authorization.k8s.io/v1
+metadata:
+  name: sweetengine-reader-binding
+subjects:
+- kind: ServiceAccount
+  name: sweetengine
+  namespace: sweetengine
+roleRef:
+  kind: ClusterRole
+  name: pod-reader
+  apiGroup: ""

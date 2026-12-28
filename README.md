@@ -1,0 +1,44 @@
+# SweetEngine
+
+SweetEngine records live network traffic and replays it against another system,
+for shadow testing, load testing and debugging.
+
+**SweetEngine is built on [GoReplay](https://github.com/buger/goreplay) by Leonid Bugaev,
+licensed under LGPLv3.** It is an independent project, not affiliated with or endorsed by GoReplay.
+
+## Status
+
+Early development.
+
+| Feature | State |
+|---|---|
+| Capture and replay of HTTP, file input and output, middleware, Kafka, Elasticsearch | Inherited from GoReplay |
+| New capture format and storage interfaces | Planned |
+| S3 capture and replay | Planned |
+| Keep-alive TCP session pinning | Planned |
+| Binary protocol replay | Planned |
+
+## Build
+
+Requires Go 1.21 or later and libpcap headers (`libpcap-dev` on Debian and Ubuntu).
+
+```sh
+make build
+make test
+```
+
+## Usage
+
+```sh
+# Print captured traffic (capture needs root)
+sudo ./sweet --input-raw :8000 --output-stdout
+
+# Replay it against a staging server
+sudo ./sweet --input-raw :8000 --output-http http://staging.example.com
+```
+
+See `docs/` for guides, adapted from GoReplay's documentation.
+
+## License
+
+LGPLv3. See `LICENSE.txt` and `NOTICE.md`.

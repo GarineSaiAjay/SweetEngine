@@ -1,0 +1,22 @@
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: sweetengine-daemon
+spec:
+  selector:
+    matchLabels:
+      app: sweetengine
+  template:
+    metadata:
+      labels:
+        app: sweetengine
+    spec:
+      hostNetwork: true
+      serviceAccountName: sweetengine
+      containers:
+      - name: sweetengine
+        image: sweetengine:latest
+        args:
+        - "--input-raw k8s://deployments/nginx:80"
+        - "--output-stdout"
+        - "--verbose"

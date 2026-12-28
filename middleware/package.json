@@ -1,0 +1,16 @@
+{
+  "name": "sweetengine_middleware",
+  "version": "1.0.0",
+  "description": "Package for writing middleware for SweetEngine",
+  "main": "middleware.js",
+  "scripts": {
+    "test": "node -e \"var sweet = require('./middleware.js'); sweet.test(); process.exit()\"",
+    "benchmark": "node -e \"var sweet = require('./middleware.js'); sweet.benchmark(); process.exit()\""
+  },
+  "keywords": [
+    "middleware",
+    "sweetengine"
+  ],
+  "author": "Leonid Bugaev",
+  "license": "LGPL-3.0"
+}

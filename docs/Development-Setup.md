@@ -1,0 +1,27 @@
+## Setup
+
+Clone this repository, then install Go 1.21 or later and the libpcap headers (see [[Compilation]]).
+
+## Testing
+
+```
+make test
+```
+
+To run one test:
+
+```
+go test . -run TestEmitterFiltered
+```
+
+## Building
+
+```
+make build
+```
+
+To build a container image:
+
+```
+docker build -t sweetengine .
+```

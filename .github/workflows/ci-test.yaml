@@ -16,7 +16,7 @@ jobs:
     - name: install libpcap
       run: sudo apt-get install libpcap-dev xxd -y
     - name: install Go
-      uses: actions/setup-go@v5
+      uses: actions/setup-go@v7
       with:
         go-version: ${{ matrix.go-version }}
     - name: checkout code

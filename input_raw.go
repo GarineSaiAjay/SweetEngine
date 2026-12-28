@@ -36,7 +36,7 @@ func NewRAWInput(address string, config RAWInputConfig) (i *RAWInput) {
 	i = new(RAWInput)
 	i.config = config
 	// Close events are only of use when sessions are replayed.
-	i.config.ReportClose = config.ReportClose || Settings.RecognizeTCPSessions
+	i.config.ReportClose = config.ReportClose || Settings.RecognizeTCPSessions || config.Protocol == tcp.ProtocolBinary
 	i.quit = make(chan bool)
 
 	host, _ports, err := net.SplitHostPort(address)
@@ -92,6 +92,9 @@ func (i *RAWInput) PluginRead() (*Message, error) {
 		if msgTCP.Closed != "" {
 			return sessionEndMessage(msgTCP), nil
 		}
+		if msgTCP.Chunk != nil {
+			return rawMessage(msgTCP), nil
+		}
 		msg.Data = msgTCP.Data()
 		msg.SessionID = msgTCP.SessionID
 		if packets := msgTCP.Packets(); len(packets) > 0 {
@@ -124,6 +127,21 @@ func (i *RAWInput) PluginRead() (*Message, error) {
 	}
 	msgTCP = nil
 	return &msg, nil
+}
+
+// rawMessage carries the next bytes of one direction of a connection.
+func rawMessage(m *tcp.Message) *Message {
+	msgType := byte(RawClientPayload)
+	if m.Direction != tcp.DirIncoming {
+		msgType = RawServerPayload
+	}
+	return &Message{
+		Meta:        payloadHeader(msgType, []byte(m.StreamID), m.Start.UnixNano(), 0),
+		Data:        m.Chunk,
+		SessionID:   m.SessionID,
+		Source:      m.SrcAddr,
+		Destination: m.DstAddr,
+	}
 }
 
 // sessionEndMessage reports that a connection closed. Its ID begins like the

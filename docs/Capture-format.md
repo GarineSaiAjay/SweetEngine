@@ -31,7 +31,7 @@ The body is a 2-byte header length, the header, then the payload.
 
 | Header field | Bytes | Content |
 |---|---|---|
-| Type | 1 | `1` request, `2` response, `3` replayed response, `4` connection closed |
+| Type | 1 | `1` request, `2` response, `3` replayed response, `4` connection closed, `5` raw client data, `6` raw server data, `7` raw replayed data |
 | Direction | 1 | 0 unknown, 1 client to server, 2 server to client |
 | Flags | 1 | Bit 0: latency is present |
 | Timestamp | 8 | Unix time in nanoseconds |

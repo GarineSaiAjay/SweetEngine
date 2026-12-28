@@ -109,6 +109,9 @@ func (pckt *Packet) parse(data []byte, lType, lTypeLen int, cp *gopacket.Capture
 	}
 
 	ldata := data[lTypeLen:]
+	if n := ipLength(ldata); n > 0 && n < len(ldata) {
+		ldata = ldata[:n]
+	}
 	var proto byte
 	var netLayer, transLayer []byte
 
@@ -154,7 +157,7 @@ func (pckt *Packet) parse(data []byte, lType, lTypeLen int, cp *gopacket.Capture
 	if proto != 6 {
 		return ErrHdrExpected("TCP")
 	}
-	if len(data) <= len(netLayer) {
+	if len(ldata) <= len(netLayer) {
 		return ErrHdrMissing("TCP")
 	}
 	ndata := ldata[len(netLayer):]
@@ -265,6 +268,22 @@ type ErrHdrInvalid string
 
 func (err ErrHdrInvalid) Error() string {
 	return "invalid " + string(err) + " value"
+}
+
+// ipLength returns the length of an IP packet from its header, or 0 if the
+// header does not say, as with segmentation offload.
+func ipLength(b []byte) int {
+	switch {
+	case len(b) >= 20 && b[0]>>4 == 4:
+		if n := int(binary.BigEndian.Uint16(b[2:4])); n >= 40 {
+			return n
+		}
+	case len(b) >= 40 && b[0]>>4 == 6:
+		if n := int(binary.BigEndian.Uint16(b[4:6])); n >= 20 {
+			return n + 40
+		}
+	}
+	return 0
 }
 
 // https://en.wikipedia.org/wiki/IPv6_packet#Extension_headers

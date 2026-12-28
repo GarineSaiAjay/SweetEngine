@@ -119,7 +119,7 @@ func CopyMulty(src PluginReader, writers ...PluginWriter) error {
 				}
 			}
 
-			if Settings.PrettifyHTTP && msg.Meta[0] != SessionEndPayload {
+			if Settings.PrettifyHTTP && msg.Meta[0] != SessionEndPayload && !isRawPayload(msg.Meta) {
 				msg.Data = prettifyHTTP(msg.Data)
 				if len(msg.Data) == 0 {
 					continue
@@ -127,7 +127,8 @@ func CopyMulty(src PluginReader, writers ...PluginWriter) error {
 			}
 
 			if Settings.SplitOutput {
-				if Settings.RecognizeTCPSessions {
+				// A byte stream cannot be shared between outputs.
+				if Settings.RecognizeTCPSessions || isRawPayload(msg.Meta) {
 					hasher := fnv.New32a()
 					hasher.Write([]byte(sessionKey(msg)))
 

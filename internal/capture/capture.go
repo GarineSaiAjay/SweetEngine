@@ -554,6 +554,8 @@ func (l *Listener) readHandle(key string, hndl packetHandle) {
 	if l.config.Protocol == tcp.ProtocolHTTP {
 		messageParser.Start = http1StartHint
 		messageParser.End = http1EndHint
+	} else {
+		messageParser.UseRawDecoder()
 	}
 
 	timer := time.NewTicker(1 * time.Second)

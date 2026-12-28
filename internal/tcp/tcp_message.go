@@ -28,7 +28,7 @@ func (protocol *TCPProtocol) Set(v string) error {
 	switch v {
 	case "", "http":
 		*protocol = ProtocolHTTP
-	case "binary":
+	case "binary", "raw":
 		*protocol = ProtocolBinary
 	default:
 		return fmt.Errorf("unsupported protocol %s", v)
@@ -73,6 +73,9 @@ type Message struct {
 	// connection. Such a message has no packets; StreamID takes their place.
 	Closed   string
 	StreamID string
+	// Chunk is set for raw data: the next bytes of one direction of a
+	// connection. Such a message has no packets either.
+	Chunk []byte
 	Stats
 }
 
@@ -221,6 +224,7 @@ type MessageParser struct {
 	// emits an event when a connection closes. Set both before the first packet.
 	Sessions    *SessionTracker
 	ReportClose bool
+	decoder     Decoder
 
 	mu sync.Mutex // guards m and the messages in it
 	m  map[uint64]*Message
@@ -261,6 +265,7 @@ func NewMessageParser(messages chan *Message, ports []uint16, ips []net.IP, mess
 
 	parser.ports = ports
 	parser.ips = ips
+	parser.decoder = httpDecoder{parser}
 
 	go parser.wait()
 	return parser
@@ -291,41 +296,28 @@ func (parser *MessageParser) wait() {
 	}
 }
 
+// UseRawDecoder passes on connection bytes instead of assembling messages.
+// It needs Sessions, and must be called before the first packet.
+func (parser *MessageParser) UseRawDecoder() {
+	parser.mu.Lock()
+	defer parser.mu.Unlock()
+	parser.decoder = newRawDecoder(func(m *Message) { parser.messages <- m }, parser.messageExpire)
+}
+
 // handle processes one packet, with or without data.
 func (parser *MessageParser) handle(pckt *Packet) {
 	if pckt == nil {
 		return
 	}
-	hasData := !isPadding(pckt.Payload)
 
-	var id, ended string
+	parser.mu.Lock()
+	defer parser.mu.Unlock()
+
+	var id, closed string
 	if parser.Sessions != nil {
-		id, ended = parser.Sessions.Observe(pckt, hasData)
+		id, closed = parser.Sessions.Observe(pckt, parser.decoder.HasData(pckt.Payload))
 	}
-
-	if hasData {
-		pckt.sessionID = id
-		parts := []*Packet{pckt}
-		if parser.End != nil {
-			parts = splitPipelined(pckt)
-		}
-		for _, p := range parts {
-			parser.processPacket(p)
-		}
-	}
-
-	// Reported after the data, which may arrive in the closing packet.
-	if ended != "" && parser.ReportClose {
-		event := &Message{SessionID: id, Closed: ended, StreamID: streamID(pckt)}
-		event.Start, event.End = pckt.Timestamp, pckt.Timestamp
-		event.Direction = DirIncoming
-		client, server := pckt.Src(), pckt.Dst()
-		if pckt.Direction == DirOutcoming {
-			client, server = server, client
-		}
-		event.SrcAddr, event.DstAddr = client, server
-		parser.messages <- event
-	}
+	parser.decoder.Decode(pckt, id, closed)
 }
 
 // isPadding reports whether a payload carries no data. Link layers pad short
@@ -374,12 +366,16 @@ func containsOrEmpty(element net.IP, ipList []net.IP) bool {
 }
 
 func (parser *MessageParser) processPacket(pckt *Packet) {
+	parser.mu.Lock()
+	defer parser.mu.Unlock()
+	parser.assemble(pckt)
+}
+
+// assemble adds a packet to its message. The caller holds parser.mu.
+func (parser *MessageParser) assemble(pckt *Packet) {
 	if pckt == nil {
 		return
 	}
-
-	parser.mu.Lock()
-	defer parser.mu.Unlock()
 
 	// Trying to build unique hash, but there is small chance of collision
 	// No matter if it is request or response, all packets in the same message have same
@@ -486,6 +482,10 @@ func (parser *MessageParser) timer(now time.Time) {
 	packetQueueLen.Set(int64(len(parser.packets)))
 	messageQueueLen.Set(int64(len(parser.m)))
 
+	parser.decoder.Expire(now)
+}
+
+func (parser *MessageParser) expireMessages(now time.Time) {
 	for id, m := range parser.m {
 		if now.Sub(m.End) > parser.messageExpire {
 			m.TimedOut = true

@@ -2,6 +2,7 @@ package sweetengine
 
 import (
 	"fmt"
+	"hash/fnv"
 	"io"
 	"math/rand"
 	"strconv"
@@ -98,10 +99,28 @@ func (l *Limiter) isLimited() bool {
 	return false
 }
 
+// limited reports whether to drop a message. Dropping part of a byte stream
+// would corrupt it, so raw payloads are sampled by whole sessions with a
+// percentage, and not limited by rate.
+func (l *Limiter) limited(msg *Message) bool {
+	if msg.Meta[0] == SessionEndPayload {
+		return false // not traffic
+	}
+	if !isRawPayload(msg.Meta) {
+		return l.isLimited()
+	}
+	if !l.isPercent || l.isLimitedExceptions() {
+		return false
+	}
+	hasher := fnv.New32a()
+	hasher.Write([]byte(sessionKey(msg)))
+	return int(hasher.Sum32()%100) >= l.limit
+}
+
 // PluginWrite writes message to this plugin
 func (l *Limiter) PluginWrite(msg *Message) (n int, err error) {
 	// Close events are not traffic, so they do not count against the limit.
-	if msg.Meta[0] != SessionEndPayload && l.isLimited() {
+	if l.limited(msg) {
 		return 0, nil
 	}
 	if w, ok := l.plugin.(PluginWriter); ok {
@@ -120,7 +139,7 @@ func (l *Limiter) PluginRead() (msg *Message, err error) {
 		return nil, io.ErrClosedPipe
 	}
 
-	if l.isLimited() {
+	if msg != nil && l.limited(msg) {
 		return nil, nil
 	}
 

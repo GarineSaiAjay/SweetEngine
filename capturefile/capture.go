@@ -25,6 +25,10 @@ const (
 	TypeRequest          = '1'
 	TypeResponse         = '2'
 	TypeReplayedResponse = '3'
+	TypeSessionEnd       = '4'
+	TypeRawClient        = '5'
+	TypeRawServer        = '6'
+	TypeRawReplayed      = '7'
 )
 
 // Errors returned by readers. Use errors.Is to test for them.
@@ -95,9 +99,9 @@ func ParseMeta(meta, payload []byte) (*Record, error) {
 	}
 
 	switch r.Type {
-	case TypeRequest:
+	case TypeRequest, TypeRawClient:
 		r.Direction = ClientToServer
-	case TypeResponse, TypeReplayedResponse:
+	case TypeResponse, TypeReplayedResponse, TypeRawServer, TypeRawReplayed:
 		r.Direction = ServerToClient
 	}
 	return r, nil

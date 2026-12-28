@@ -14,6 +14,10 @@ const (
 	ReplayedResponsePayload = '3'
 	// SessionEndPayload reports that a captured connection closed.
 	SessionEndPayload = '4'
+	// Raw payloads are the bytes of a connection, not parsed as any protocol.
+	RawClientPayload   = '5' // sent by the client
+	RawServerPayload   = '6' // sent by the server
+	RawReplayedPayload = '7' // sent by the server replayed against
 )
 
 func randByte(len int) []byte {
@@ -88,7 +92,13 @@ func payloadID(payload []byte) (id []byte) {
 }
 
 func isOriginPayload(payload []byte) bool {
-	return payload[0] == RequestPayload || payload[0] == ResponsePayload || payload[0] == SessionEndPayload
+	return payload[0] == RequestPayload || payload[0] == ResponsePayload || payload[0] == SessionEndPayload || isRawPayload(payload)
+}
+
+// isRawPayload reports whether a payload is part of a captured byte stream,
+// which must not be rewritten, reordered or partly dropped.
+func isRawPayload(meta []byte) bool {
+	return len(meta) > 0 && (meta[0] == RawClientPayload || meta[0] == RawServerPayload || meta[0] == RawReplayedPayload)
 }
 
 func isRequestPayload(payload []byte) bool {

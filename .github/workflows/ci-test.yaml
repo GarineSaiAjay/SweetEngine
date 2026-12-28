@@ -27,3 +27,6 @@ jobs:
           ${{ runner.os }}-go-
     - name: test
       run: sudo go test ./... -v -timeout 120s
+    - name: test gRPC replay
+      run: sudo go test -count=1 -v ./...
+      working-directory: test/grpc

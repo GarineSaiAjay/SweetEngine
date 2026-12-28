@@ -57,4 +57,4 @@ With `--split-output`, each session goes to the same output.
 - Pipelined requests are sent one at a time rather than pipelined.
 - If capture starts in the middle of a connection, its ID begins at the first
   request seen.
-- Sessions apply to HTTP. Other protocols are not replayed yet.
+- This page is about HTTP. For other protocols see [Binary protocols](Binary.md).

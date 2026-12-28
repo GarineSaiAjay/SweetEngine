@@ -63,7 +63,7 @@ func (o *KafkaOutput) ErrorHandler() {
 
 // PluginWrite writes a message to this plugin
 func (o *KafkaOutput) PluginWrite(msg *Message) (n int, err error) {
-	if o.config.UseJSON && msg.Meta[0] == SessionEndPayload {
+	if o.config.UseJSON && (msg.Meta[0] == SessionEndPayload || isRawPayload(msg.Meta)) {
 		return 0, nil // not an HTTP message
 	}
 

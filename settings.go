@@ -196,7 +196,7 @@ func init() {
 	flag.BoolVar(&Settings.InputRAWConfig.VLAN, "input-raw-vlan", false, "Enable VLAN (802.1Q) support")
 	flag.Var(&MultiIntOption{&Settings.InputRAWConfig.VLANVIDs}, "input-raw-vlan-vid", "VLAN VID to capture. By default capture all VIDs")
 	flag.Var(&Settings.InputRAWConfig.Engine, "input-raw-engine", "Intercept traffic using `libpcap` (default), `raw_socket`, `pcap_file`, `vxlan`")
-	flag.Var(&Settings.InputRAWConfig.Protocol, "input-raw-protocol", "Specify application protocol of intercepted traffic. Possible values: http, binary")
+	flag.Var(&Settings.InputRAWConfig.Protocol, "input-raw-protocol", "Specify application protocol of intercepted traffic. Possible values: http, binary. binary records each connection's bytes, for any protocol.")
 	flag.StringVar(&Settings.InputRAWConfig.RealIPHeader, "input-raw-realip-header", "", "If not blank, injects header with given name and real IP value to the request payload. Usually this header should be named: X-Real-IP")
 	flag.DurationVar(&Settings.InputRAWConfig.Expire, "input-raw-expire", time.Second*2, "How much it should wait for the last TCP packet, till consider that TCP message complete.")
 	flag.StringVar(&Settings.InputRAWConfig.BPFFilter, "input-raw-bpf-filter", "", "BPF filter to write custom expressions. Can be useful in case of non standard network interfaces like tunneling or SPAN port. Example: --input-raw-bpf-filter 'dst port 80'")
@@ -232,12 +232,13 @@ func init() {
 	flag.StringVar(&Settings.OutputHTTPConfig.ElasticSearch, "output-http-elasticsearch", "", "Send request and response stats to ElasticSearch:\n\tsweet --input-raw :8080 --output-http staging.com --output-http-elasticsearch 'es_host:api_port/index_name'")
 	/* outputHTTPConfig */
 
-	flag.Var(&MultiOption{&Settings.OutputBinary}, "output-binary", "Forwards incoming binary payloads to given address.\n\t# Redirect all incoming requests to staging.com address \n\tsweet --input-raw :80 --input-raw-protocol binary --output-binary staging.com:80")
+	flag.Var(&MultiOption{&Settings.OutputBinary}, "output-binary", "Replay raw connections to an address, one connection for each captured one:\n\tsweet --input-raw :3306 --input-raw-protocol binary --input-raw-track-response --output-binary staging.db:3306 --output-binary-wait bytes")
 
 	/* outputBinaryConfig */
-	flag.Var(&Settings.OutputBinaryConfig.BufferSize, "output-tcp-response-buffer", "TCP response buffer size, all data after this size will be discarded.")
-	flag.IntVar(&Settings.OutputBinaryConfig.Workers, "output-binary-workers", 0, "SweetEngine uses dynamic worker scaling by default.  Enter a number to run a set number of workers.")
-	flag.DurationVar(&Settings.OutputBinaryConfig.Timeout, "output-binary-timeout", 0, "Specify HTTP request/response timeout. By default 5s. Example: --output-binary-timeout 30s")
+	flag.DurationVar(&Settings.OutputBinaryConfig.Timeout, "output-binary-timeout", 5*time.Second, "Longest wait to connect, to write, or for a reply.")
+	flag.Var(&Settings.OutputBinaryConfig.Wait, "output-binary-wait", "Before sending data that followed a server reply in the capture, wait for: none (keep the recorded timing only), reply (any data), or bytes (as much data as was captured).")
+	flag.IntVar(&Settings.OutputBinaryConfig.MaxSessions, "output-binary-max-sessions", 1000, "Most connections open at once.")
+	flag.DurationVar(&Settings.OutputBinaryConfig.SessionTimeout, "output-binary-session-timeout", 5*time.Minute, "Close a connection after this long without data.")
 	flag.BoolVar(&Settings.OutputBinaryConfig.TrackResponses, "output-binary-track-response", false, "If turned on, Binary output responses will be set to all outputs like stdout, file and etc.")
 
 	flag.BoolVar(&Settings.OutputBinaryConfig.Debug, "output-binary-debug", false, "Enables binary debug output.")

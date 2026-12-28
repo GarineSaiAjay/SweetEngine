@@ -16,6 +16,7 @@ import (
 // Middleware represents a middleware object
 type Middleware struct {
 	command       string
+	warnRaw       sync.Once
 	data          chan *Message
 	Stdin         io.Writer
 	Stdout        io.Reader
@@ -84,6 +85,10 @@ func (m *Middleware) copy(to io.Writer, from PluginReader) {
 		// Middleware handles requests and responses only. Without close
 		// events, replayed sessions close when idle.
 		if msg.Meta[0] == SessionEndPayload {
+			continue
+		}
+		if isRawPayload(msg.Meta) {
+			m.warnRaw.Do(func() { Debug(0, "[MIDDLEWARE] raw payloads are not supported, and are dropped") })
 			continue
 		}
 		buf = msg.Data

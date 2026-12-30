@@ -1,38 +1,36 @@
-SweetEngine can export requests and replayed response data to ElasticSearch:
+# Exporting results to Elasticsearch
 
+`sweet` can store one document for each replayed request, with the request and
+what the test system answered.
+
+```sh
+sweet --input-file day.sweet --output-http http://staging.example.com \
+  --output-http-track-response \
+  --output-http-elasticsearch http://localhost:9200/sweet
 ```
-./sweet --input-raw :8000 --output-http http://staging.com  --output-http-elasticsearch localhost:9200/sweet
-```
 
-You don't have to create the index upfront. That will be done for you automatically.
+Both of these are required:
 
-### Format
+- `--output-http-track-response`, without which nothing is exported;
+- the full address, with `http://` and an index name.
 
-Following structure represents ES format:
+> **Compatibility.** This export comes from GoReplay and uses an old bulk format
+> with a document type. Current Elasticsearch releases no longer accept types, so
+> expect it to work only with old ones. It has not been tested against a server
+> in this project. For a current server, have [middleware](Middleware.md) send
+> the data instead.
 
-```
-type ESRequestResponse struct {
-	ReqURL               string `json:"Req_URL"`
-	ReqMethod            string `json:"Req_Method"`
-	ReqUserAgent         string `json:"Req_User-Agent"`
-	ReqAcceptLanguage    string `json:"Req_Accept-Language,omitempty"`
-	ReqAccept            string `json:"Req_Accept,omitempty"`
-	ReqAcceptEncoding    string `json:"Req_Accept-Encoding,omitempty"`
-	ReqIfModifiedSince   string `json:"Req_If-Modified-Since,omitempty"`
-	ReqConnection        string `json:"Req_Connection,omitempty"`
-	ReqCookies           string `json:"Req_Cookies,omitempty"`
-	RespStatus           string `json:"Resp_Status"`
-	RespStatusCode       string `json:"Resp_Status-Code"`
-	RespProto            string `json:"Resp_Proto,omitempty"`
-	RespContentLength    string `json:"Resp_Content-Length,omitempty"`
-	RespContentType      string `json:"Resp_Content-Type,omitempty"`
-	RespTransferEncoding string `json:"Resp_Transfer-Encoding,omitempty"`
-	RespContentEncoding  string `json:"Resp_Content-Encoding,omitempty"`
-	RespExpires          string `json:"Resp_Expires,omitempty"`
-	RespCacheControl     string `json:"Resp_Cache-Control,omitempty"`
-	RespVary             string `json:"Resp_Vary,omitempty"`
-	RespSetCookie        string `json:"Resp_Set-Cookie,omitempty"`
-	Rtt                  int64  `json:"RTT"`
-	Timestamp            time.Time
-}
-```
+Documents are sent in batches, so the last few may be lost when `sweet` stops.
+
+## Fields
+
+| Field | From |
+|---|---|
+| `Req_URL`, `Req_Method` | Request line |
+| `Req_User-Agent`, `Req_Accept`, `Req_Accept-Language`, `Req_Accept-Encoding`, `Req_Cookies`, `Req_Connection`, `Req_If-Modified-Since` | Request headers |
+| `Resp_Status`, `Resp_Status-Code`, `Resp_Proto` | Status line |
+| `Resp_Content-Type`, `Resp_Content-Length`, `Resp_Content-Encoding`, `Resp_Transfer-Encoding`, `Resp_Cache-Control`, `Resp_Expires`, `Resp_Vary`, `Resp_Set-Cookie` | Response headers |
+| `RTT` | Time the replayed request took |
+| `Timestamp` | When the document was made |
+
+Cookies are included, so protect the index.

@@ -1,44 +1,94 @@
-### Dependencies
-To start working with SweetEngine, you need to have a web server running on your machine, and a terminal to run commands. If you are just poking around, you can quickly start the server by calling `sweet file-server :8000`, this will start a simple file server of the current directory on port `8000`. 
+# Tutorial
 
-### Installing SweetEngine
-Build the `sweet` binary from source: see [Compilation](../Compilation.md).
+In about ten minutes you will capture requests, copy them to a second server,
+record them and replay the recording. Everything runs on your own machine.
 
-Once the archive is downloaded and uncompressed, you can run SweetEngine from the current directory, or you may want to copy binary to your PATH (for Linux and Mac OS it can be `/usr/local/bin`).
+You need [`sweet` installed](../Installation.md), `curl` and three terminals.
 
-### Capturing web traffic
-Now run this command in terminal: `sudo ./sweet --input-raw :8000 --output-stdout`
+## 1. Start two servers
 
-This command says to listen for all network activity happening on port 8000 and log it to stdout.
-If you are familiar with `tcpdump`, we are going to implement similar functionality. 
+`sweet` includes a small file server for trying things out. It serves the current
+directory and logs every request it receives.
 
-> You may notice that it uses `sudo` and asks for the password: to analyze network, SweetEngine needs permissions which are available only to super users.
-> However, it is possible to configure SweetEngine [being run for non-root users](../Running-as-non-root-user.md).
+```sh
+sweet file-server 127.0.0.1:8000    # terminal 1: your "production" server
+sweet file-server 127.0.0.1:8001    # terminal 2: your "staging" server
+```
 
+## 2. Watch the traffic
 
-Make a few requests by opening `http://localhost:8000` in your browser, or just by calling curl in terminal `curl http://localhost:8000`. You should see that `sweet` outputs all the HTTP requests and responses right to the terminal window where it is running. 
+```sh
+# terminal 3
+sudo sweet --input-raw 127.0.0.1:8000 --output-stdout
+```
 
+Reading network traffic needs special permission, hence `sudo`. To avoid it on
+Linux, see [running without root](../Running-as-non-root-user.md).
 
-**SweetEngine is not a proxy:** you do not need to put 3-rd party tool to your critical path. Instead SweetEngine just silently analyzes the traffic of your application and does not affect it anyhow.
+From any other terminal, send a request:
 
-### Replaying
+```sh
+curl http://127.0.0.1:8000/hello
+```
 
-Now it's time to replay your original traffic to another environment. Let's start the same file web server but on a different port: `sweet file-server :8001`. 
+Terminal 3 prints what `sweet` saw:
 
-Instead of `--output-stdout` we will use `--output-http` and provide URL of second server: `sudo ./sweet --input-raw :8000 --output-http="http://localhost:8001"`
+```
+1 e0d447e07f000001cb0aa59f 1798652647438517000 0
+GET /hello HTTP/1.1
+Host: 127.0.0.1:8000
+User-Agent: curl/8.7.1
+Accept: */*
 
-Make few requests to first server. You should see them replicated to the second one, voila! 
+🐵🙈🙉
+```
 
-### Saving requests to file and replaying them later
-Sometimes it's not possible to replay requests in real time; SweetEngine allows you to save requests to the file and replay them later. 
+The first line describes the message: its type (`1` is a request), an ID and the
+time in nanoseconds. The request follows, and the monkeys mark its end.
 
-First use `--output-file` to save them: `sudo ./sweet --input-raw :8000 --output-file=requests.sweet`. This will create new file and continuously write all captured requests to it. 
+Stop `sweet` with Ctrl+C.
 
-Let's re-run SweetEngine, but now to replay requests from file: `./sweet --input-file requests.sweet --output-http="http://localhost:8001"`. You should see all the recorded requests coming to the second server, and they will be replayed in the same order and with exactly same timing as they were recorded.
+## 3. Copy requests to staging
 
-Next: [The Basics](basics.md)
+```sh
+sudo sweet --input-raw 127.0.0.1:8000 --output-http http://127.0.0.1:8001
+```
 
-### Watch an overview:
+Run `curl http://127.0.0.1:8000/hello` again. Both servers log the request.
+`curl` only ever talks to the first one: the copy is sent separately, and the
+second server's answer is thrown away.
 
+## 4. Record
 
-![YOUTUBE](https://www.youtube.com/watch?v=CxuKZcMKaW4)
+```sh
+sudo sweet --input-raw 127.0.0.1:8000 \
+  --output-file requests.sweet --output-file-append
+```
+
+Send a few requests, then press Ctrl+C. Without `--output-file-append`, the file
+would be called `requests_0.sweet`, so that large captures can be split.
+
+## 5. Replay the recording
+
+```sh
+sweet --input-file requests.sweet --output-http http://127.0.0.1:8001
+```
+
+No `sudo` is needed. Requests arrive with the same pauses between them as when
+they were recorded. `sweet` keeps running after the last one, so stop it with
+Ctrl+C, or add `--exit-after 30s`.
+
+To replay twice as fast, quote the file name with a speed:
+
+```sh
+sweet --input-file 'requests.sweet|200%' --output-http http://127.0.0.1:8001
+```
+
+## Before you do this for real
+
+- Replayed requests do real things. A replayed order is an order. Use a test
+  system that cannot send email, take payments or reach production data.
+- Recordings contain passwords, tokens and personal data exactly as sent.
+  Protect the files, and delete them when you are done.
+
+Next: [How it works](basics.md)

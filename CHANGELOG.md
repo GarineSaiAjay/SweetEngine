@@ -2,10 +2,14 @@
 
 ## Unreleased
 
+### Changed
+- Rewritten documentation, with a [list of every option](docs/Options.md).
+
 ### Fixed
 - `--input-tcp` could overwrite messages still waiting to be processed, so that
   some requests were sent twice and others lost. It also left an extra newline on
   each message.
+- The sample Kubernetes manifest passed its options in a form `sweet` rejects.
 
 ## 0.1.1 (2026-12-29)
 

@@ -1,17 +1,25 @@
-You can enable SweetEngine for non-root users in a secure method by using the following commands
+# Running without root
 
-``` 
-# Following commands assume that you put `sweet` binary to /usr/local/bin
-add sweet
-addgroup <username> sweet
-chgrp sweet /usr/local/bin/sweet
-chmod 0750 /usr/local/bin/sweet
-setcap "cap_net_raw,cap_net_admin+eip" /usr/local/bin/sweet
+Only capture (`--input-raw`) needs special permission. Replaying, reading files
+and forwarding do not.
+
+On Linux you can give `sweet` the two capabilities it needs, and let one group of
+users run it. Assuming it is installed as `/usr/bin/sweet` (check with
+`command -v sweet`):
+
+```sh
+sudo groupadd --system sweet
+sudo usermod -aG sweet "$USER"          # log out and in again afterwards
+sudo chgrp sweet /usr/bin/sweet
+sudo chmod 0750 /usr/bin/sweet
+sudo setcap cap_net_raw,cap_net_admin+eip /usr/bin/sweet
 ```
- 
-As a brief explanation of the above.
-* We create a group called sweet. 
-* We then add the user you want to the new group so they will be able to use sweet without sudo
-* We then change the user/group of sweet binary the new group.
-* We then make sure the permissions are set on sweet binary so that members of the group can execute it but other normal users cannot.
-* We then use `setcap` to give the CAP_NET_RAW and CAP_NET_ADMIN privilege to the executable when it runs. This is so that SweetEngine can open its raw socket which is not normally permitted unless you are root.
+
+Run `setcap` last: changing the owner or group of a file removes its
+capabilities. Upgrading `sweet` replaces the file, so repeat the last three
+commands afterwards.
+
+Anyone in the group can read all traffic on the machine, including passwords.
+Add users accordingly.
+
+On macOS, capture needs `sudo`, or read access to `/dev/bpf*`.

@@ -1,37 +1,41 @@
-Rate limiting can be useful if you only want to forward parts of incoming traffic, for example, to not overload your test environment. There are two strategies: dropping random requests or dropping fractions of requests based on Header or URL param value. 
+# Rate limiting
 
-### Dropping random requests
-Every input and output support random rate limiting.
-There are two limiting algorithms: absolute or percentage based. 
+Send only part of the traffic, or cap it, so that a small test system is not
+overwhelmed. Add `|` and a limit to any input or output, and **quote the whole
+value**.
 
-**Absolute**: If for current second it reached specified requests limit - disregard the rest, on next second counter reset.
+| Form | Meaning |
+|---|---|
+| `'http://staging\|10'` | At most 10 messages a second; the rest are dropped |
+| `'http://staging\|25%'` | Each message has a 25% chance of being sent |
+| `'day.sweet\|200%'` (file or Kafka input) | Replay twice as fast; nothing is dropped |
 
-**Percentage**: For input-file it will slowdown or speedup request execution, for the rest it will use the random generator to decide if request pass or not based on the chance you specified. 
+```sh
+# staging gets at most ten requests a second
+sweet --input-raw :80 --output-http 'http://staging|10'
 
-You can specify your desired limit using the "|" operator after the server address, see examples below.
-
-#### Limiting replay using absolute number
-```
-# staging.server will not get more than ten requests per second
-sweet --input-tcp :28020 --output-http "http://staging.com|10"
-```
-
-#### Limiting listener using percentage based limiter
-```
-# replay server will not get more than 10% of requests 
-# useful for high-load environments
-sweet --input-raw :80 --output-tcp "replay.local:28020|10%"
+# one instance forwards a tenth of production traffic to another
+sweet --input-raw :80 --output-tcp 'replay.local:28020|10%'
 ```
 
-### Consistent limiting based on Header or URL param value
-If you have unique user id (like API key) stored in header or URL you can consistently forward specified percent of traffic only for the fraction of this users. 
-Basic formula looks like this: `FNV32-1A_hashing(value) % 100 >= chance`. Examples:
-```
-# Limit based on header value
-sweet --input-raw :80 --output-tcp "replay.local:28020|10%" --http-header-limiter "X-API-KEY: 10%"
+## Keeping whole users
 
-# Limit based on header value
-sweet --input-raw :80 --output-tcp "replay.local:28020|10%" --http-param-limiter "api_key: 10%"
+Random sampling breaks up a user's requests. These options choose users instead:
+for a given value of a header or query parameter, every request is kept, or none.
+
+```sh
+sweet --input-raw :80 --output-http http://staging \
+  --http-header-limiter 'X-API-Key: 25%'
+
+sweet --input-raw :80 --output-http http://staging \
+  --http-param-limiter 'user_id: 25%'
 ```
 
-When limiting based on header or param only percentage based limiting supported.
+The choice depends only on the value, so it is the same on every machine and
+every run. Requests without the header or parameter are all sent.
+
+## Binary mode
+
+Dropping pieces of a connection would corrupt it. With
+[binary traffic](Binary.md), a percentage picks **whole connections**, and a
+per-second limit is ignored.

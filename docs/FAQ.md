@@ -1,32 +1,53 @@
-### What OS are supported?
-SweetEngine will run everywhere where [libpcap](http://www.tcpdump.org/) works, and it works on most of the platforms. However, currently, we test it on Linux and Mac. See more about [Compilation](Compilation.md).
+# Frequently asked questions
 
-### Why does the `--input-raw` requires sudo or root access?
-Listener works by sniffing traffic from a given port. It's accessible
-only by using sudo or root access. But it is possible to [Running as non root user](Running-as-non-root-user.md).
+### Does it slow down my application?
 
-### How do you deal with user session to replay the traffic correctly?
-You can rewrite session related headers/params to match your staging environment. If you require custom logic (e.g random token based auth) follow this discussion: https://github.com/buger/gor/issues/154
+No. It reads a copy of the network packets and is not in the request path. It
+does use CPU and memory on the machine it runs on.
 
-### Can I use SweetEngine to intercept SSL traffic?
-Basic idea is that SSL was made to protect itself from traffic interception. There 2 options: 
-1. Move SSL handling to proxy like Nginx or Amazon ELB. And allow SweetEngine to listen on upstreams. 
-2. Use `--input-http` so you can duplicate request payload directly from your app to SweetEngine, but it will require your app modifications.
+### Which systems does it run on?
 
-More can be find here: https://github.com/buger/gor/issues/85
+Linux and macOS. It is tested on both. Windows is not supported.
 
-### Is there a limit for size of HTTP request when using output-http?
-Due to the fact that SweetEngine can't guarantee interception of all packets, for large payloads > 200kb there is chance of missing some packets and corrupting body. Treat it as a feature and chance to test broken bodies handling :)
-The only way to guarantee delivery is using `--input-http`, but you will miss some features.
+### Why does capture need root?
 
-### I'm getting 'too many open files' error
-Typical Linux shell has a small open files soft limit at 1024. You can easily raise that when you do this before starting your sweet replay process:
-  
-  ulimit -n 64000
+Reading other programs' traffic is privileged. On Linux you can
+[grant only that permission](Running-as-non-root-user.md).
 
-More about ulimit: http://www.thecodingmachine.com/solving-the-too-many-open-files-exception-in-red5-or-any-other-application/
+### Can it capture HTTPS?
 
-### The CPU average across my load-balanced targets is higher than the source
-If you are replaying traffic from multiple listeners to a load-balanced target and you use sticky sessions, you may observe that the target servers have a higher CPU load than the listener servers. This may be because the sticky session cookie of the original load balancer is not honored by the target load balancer thus resulting in requests that would normally hit the same target server hitting different servers on the backend thus reducing some caching benefits gained via the load balancing.  Try running just one listener against one replay target and see if the CPU utilization comparison is more accurate.
+Not from the network. Capture behind your TLS termination, or have your
+application send requests to [`--input-http`](Capturing-and-replaying-traffic.md#encrypted-traffic).
 
-Also see [Troubleshooting](Troubleshooting.md).
+### What about logins and session tokens?
+
+The test system does not know production's tokens. Set a test credential with
+[`--http-set-header`](Request-rewriting.md), or translate tokens with
+[middleware](Middleware.md).
+
+### Are requests replayed in the original order?
+
+With the original timing, but in parallel, so close requests can overtake each
+other. [`--recognize-tcp-sessions`](Sessions.md) keeps each connection in order.
+
+### Is it safe to replay production traffic?
+
+Only against a system built for it. Replayed requests do real things: make sure
+the target cannot send mail, charge cards or write to production data.
+
+### Which protocols work?
+
+HTTP/1.x by default. Other TCP protocols, including gRPC, in
+[binary mode](Binary.md), within its limits.
+
+### Can I read GoReplay recordings?
+
+Yes. `--input-file` reads `.gor` files.
+
+### Is there a request size limit?
+
+5mb by default; raise it with `--copy-buffer-size`.
+
+### Is it free?
+
+Yes. It is open source under the [LGPLv3](../COPYING.LESSER).

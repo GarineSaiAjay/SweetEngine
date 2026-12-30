@@ -96,7 +96,8 @@ sudo sweet --input-raw :50051 --input-raw-protocol binary --input-raw-track-resp
 
 ## Documentation
 
-[All guides](docs/index.md) · [Getting started](docs/getting-started/tutorial.md) ·
+[All guides](docs/index.md) · [Tutorial](docs/getting-started/tutorial.md) ·
+[All options](docs/Options.md) · [Troubleshooting](docs/Troubleshooting.md) ·
 [Benchmarks](docs/Benchmarks.md) · [Changelog](CHANGELOG.md) ·
 [Security policy](SECURITY.md)
 

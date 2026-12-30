@@ -1,107 +1,106 @@
-Capture files use the binary [capture format](Capture-format.md). GoReplay `.gor` files can still be read.
+# Recording to files and replaying them
 
-You can save requests to file, and replay them later. While replaying it will preserve the original time differences between requests. If you apply [percentage based limiting](Rate-limiting.md) timing between requests will be reduced or increased appropriately: this approach opens possibilities like load testing, see below.
+Record traffic now, replay it whenever you like, as often as you like.
 
-```bash
-# write to file
-sweet --input-raw :80 --output-file requests.log
-
-# read from file
-sweet --input-file requests.sweet --output-http "http://staging.com"
+```sh
+sudo sweet --input-raw :80 --output-file day.sweet      # record
+sweet --input-file 'day*' --output-http http://staging  # replay
 ```
 
-By default SweetEngine writes files in chunks. This configurable using `--output-file-append` option: the flushed chunk is appended to existence file or not. The default is **false**. By default, `--output-file` flushes each chunk to a different path.
+Files use the binary [capture format](Capture-format.md). GoReplay `.gor` files
+can still be read. To look inside a file:
 
-```bash
-sweet ... --output-file %Y%m%d.log
-# append false
-20140608_0.log
-20140608_1.log
-20140609_0.log
-20140609_1.log
+```sh
+sweet --input-file day_0.sweet --output-stdout
 ```
 
-This makes parallel file processing easy. But if you want to disable this behavior, you can disable it by adding `--output-file-append` option:
+> Recordings contain passwords, tokens and personal data exactly as sent.
 
-```bash
-sweet ... --output-file %Y%m%d.log --output-file-append
-# append true
-20140608.log
-20140609.log
+## Compression
+
+End the name in `.zst` (recommended) or `.gz` to compress:
+
+```sh
+sudo sweet --input-raw :80 --output-file day.sweet.zst
 ```
 
-If you run sweet multiple times, and it finds existing files, it will continue from last known index.
+## File names and parts
 
-### Chunk size
+By default a recording is split into numbered parts, so `day.sweet` becomes
+`day_0.sweet`, `day_1.sweet` and so on. A new part starts when the current one
+reaches 32mb or 256 messages, whichever comes first. A later run continues the
+numbering.
 
-You can set chunk limits using `--output-file-size-limit` and `--output-file-queue-limit` options.
-The length of the chunk queue and the size of each chunk, respectively. The default values are 256 and 32mb, respectively. The suffixes “k” (KB), “m” (MB), and “g” (GB) can be used for `output-file-size-limit`.
-If you want to have only size constraint, you can set `--output-file-queue-limit` to 0, and vice versa.
+| Option | Effect |
+|---|---|
+| `--output-file-append` | Write exactly the name you gave, in one piece |
+| `--output-file-size-limit 256mb` | Bigger parts |
+| `--output-file-queue-limit 0` | Split by size only |
+| `--output-file-max-size-limit 10gb` | Stop after this much in total |
 
-```bash
-sweet --input-raw :80 --output-file %Y-%m-%d.gz --output-file-size-limit 256m --output-file-queue-limit 0
+`--output-file-append` adds no parts, but **an existing file of that name is
+overwritten** when `sweet` starts.
+
+### Dates in file names
+
+```sh
+sudo sweet --input-raw :80 --output-file '/var/captures/%Y-%m-%d-%H.sweet.zst'
 ```
 
-### Using date variables in file names
-For example, you can tell to create new file each hour: `--output-file /mnt/logs/requests-%Y-%m-%d-%H.log`
-It will create new file for each hour: requests-2016-06-01-12.log, requests-2016-06-01-13.log, ...
+starts a new file every hour.
 
-The time format used as part of the file name. The following characters are replaced with actual values when the file is created:
+| Code | Replaced by |
+|---|---|
+| `%Y` `%m` `%d` | Year, month, day |
+| `%H` `%M` `%S` | Hour, minute, second |
+| `%NS` | Nanoseconds |
+| `%i` | An ID for this `sweet` process |
+| `%t` `%r` | Message type and ID, giving one file per message |
 
-* `%Y`: year including the century (at least 4 digits)
-* `%m`: month of the year (01..12)
-* `%d`: Day of the month (01..31)
-* `%H`: Hour of the day, 24-hour clock (00..23)
-* `%M`: Minute of the hour (00..59)
-* `%S`: Second of the minute (00..60)
+## Replaying
 
-The default format is `%Y%m%d%H`, which creates one file per hour.
+`--input-file` takes a file name or a pattern. **Quote patterns**, so that your
+shell does not expand them, and note that a directory name alone reads nothing.
 
-
-### GZIP compression
-To read or write GZIP compressed files ensure that file extension ends with ".gz": `--output-file log.gz`
-
-### Replaying from multiple files
-
-`--input-file` accepts file pattern, for example: `--input-file logs-2016-05-*`: it will replay all the files, sorting them in lexicographical order.
-
-### Buffered file output
-SweetEngine has memory buffer when it writes to file, and continuously flush changes to the file. Flushing to file happens if the buffer is filled, forced flush every 1 second, or if SweetEngine is closed. You can change it using `--output-file-flush-interval` option. It most cases it should not be touched.
-
-### File format
-HTTP requests stored as it is, plain text: headers and bodies. Requests separated by `\n🐵🙈🙉\n` line (using such sequence for uniqueness and fun). Before each request goes single line with meta information containing payload type (1 - request, 2 - response, 3 - replayed response), unique request ID (request and response have the same) and timestamp when request was made. An example of 2 requests:
-
-```
-1 d7123dasd913jfd21312dasdhas31 127345969\n
-GET / HTTP/1.1\r\n
-\r\n
-\n
-🐵🙈🙉
-\n
-POST /upload HTTP/1.1\r\n
-Content-Length: 7\r\n
-Host: www.w3.org\r\n
-\r\n
-a=1&b=2
-```
-Note that technically \r and \n symbols are invisible, and indicate new lines. I made them visible in example just to show how it looks on byte level.
-
-Making it text friendly allows writing simple parsers and use console tools like `grep` to do an analysis. You can even edit them manually, but be sure that your file editor does not change line endings.
-
-## Performance testing
-
-Currently, this functionality supported only by `input-file` and only when using percentage based limiter. Unlike default limiter for `input-file` instead of dropping requests it will slowdown or speedup request emitting. Note that **limiter is applied to input**:
-
-```
-# Replay from file on 2x speed 
-sweet --input-file "requests.sweet|200%" --output-http "staging.com"
+```sh
+sweet --input-file '/var/captures/2026-12-*' --output-http http://staging
 ```
 
-Use `--stats --output-http-stats` to see latency stats.
+Messages from all matching files are merged in time order, and sent with the
+pauses they were recorded with. `sweet` keeps running when the files are
+finished; add `--exit-after` to stop it.
 
-### Looping files for replaying indefinitely
-You can loop the same set of files, so when the last one replays all the requests, it will not stop, and will start from first one again. Having the only small amount of requests you can do extensive performance testing.
-Pass `--input-file-loop` to make it work. 
+| Option | Effect |
+|---|---|
+| `--input-file-max-wait 1s` | Shorten long quiet periods |
+| `--input-file-loop` | Start again at the end |
+| `--input-file-dry-run` | Report how many records and how long, without replaying |
+| `--input-file-read-depth 1000` | Read further ahead if records are badly out of order |
 
-***
-You may also read about [Capturing and replaying traffic](Capturing-and-replaying-traffic.md) and [Rate limiting](Rate-limiting.md)
+```
+$ sweet --input-file 'day*' --input-file-dry-run --output-null --exit-after 2s
+Records found: 6
+Files processed: 2
+Bytes processed: 774
+It will take `5.232069s` to replay at current speed.
+```
+
+## Load testing
+
+Add a speed to the file name. `200%` is twice as fast, `50%` half as fast. No
+requests are dropped.
+
+```sh
+sweet --input-file 'day*|1000%' --input-file-loop --exit-after 10m \
+  --output-http http://loadtest.example.com \
+  --stats --output-http-stats
+```
+
+A small recording looped at high speed makes a steady load with realistic
+requests. If the target cannot keep up, requests queue and the real rate falls
+below the one you asked for.
+
+## Related
+
+[Recording to S3](S3.md) · [Sessions](Sessions.md) ·
+[Rate limiting](Rate-limiting.md) · [All options](Options.md)

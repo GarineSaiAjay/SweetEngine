@@ -6,7 +6,7 @@ toolchain go1.27.5
 
 require (
 	github.com/Shopify/sarama v1.38.1
-	github.com/coocood/freecache v1.2.3
+	github.com/coocood/freecache v1.2.8
 	github.com/google/gopacket v1.1.20-0.20210429153827-3eaba0894325
 	github.com/gorilla/websocket v1.5.0
 	github.com/klauspost/compress v1.21.0

@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- `--input-tcp` could overwrite messages still waiting to be processed, so that
+  some requests were sent twice and others lost. It also left an extra newline on
+  each message.
+
 ## 0.1.1 (2026-12-29)
 
 ### Added

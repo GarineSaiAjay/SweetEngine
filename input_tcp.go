@@ -116,10 +116,11 @@ func (i *TCPInput) handleConnection(conn net.Conn) {
 		}
 
 		if bytes.Equal(payloadSeparatorAsBytes[1:], line) {
-			// unread the '\n' before monkeys
-			buffer.UnreadByte()
+			// The message is queued, so copy it out of the buffer, without the
+			// '\n' which begins the separator.
+			payload := append([]byte(nil), bytes.TrimSuffix(buffer.Bytes(), []byte("\n"))...)
 			var msg Message
-			msg.Meta, msg.Data = payloadMetaWithBody(buffer.Bytes())
+			msg.Meta, msg.Data = payloadMetaWithBody(payload)
 			i.data <- &msg
 			buffer.Reset()
 		} else {

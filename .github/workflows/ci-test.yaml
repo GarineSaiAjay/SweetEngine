@@ -20,7 +20,7 @@ jobs:
       with:
         go-version: ${{ matrix.go-version }}
     - name: checkout code
-      uses: actions/checkout@v4
+      uses: actions/checkout@v7
     - name: test
       run: sudo env "PATH=$PATH" go test ./... -v -timeout 120s
     - name: test gRPC replay

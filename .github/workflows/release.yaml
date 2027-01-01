@@ -48,10 +48,15 @@ jobs:
     permissions:
       contents: write
     steps:
+    # By name: the image job uploads a build record too, which is not a release file.
     - uses: actions/download-artifact@v4
       with:
+        name: linux
         path: dist
-        merge-multiple: true
+    - uses: actions/download-artifact@v4
+      with:
+        name: darwin
+        path: dist
     - run: cd dist && sha256sum *.tar.gz *.deb *.rpm > SHA256SUMS
     - run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --draft --title "$GITHUB_REF_NAME"
       env:

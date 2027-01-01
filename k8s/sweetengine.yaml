@@ -15,7 +15,7 @@ spec:
       serviceAccountName: sweetengine
       containers:
       - name: sweetengine
-        image: ghcr.io/garinesaiajay/sweetengine:0.1.1
+        image: ghcr.io/garinesaiajay/sweetengine:0.1.2
         args:
         - "--input-raw"
         - "k8s://default/deployment/nginx:80"

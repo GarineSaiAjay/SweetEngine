@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.2 (2027-01-01)
 
 ### Changed
 - Rewritten documentation, with a [list of every option](docs/Options.md).

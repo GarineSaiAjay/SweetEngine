@@ -43,7 +43,7 @@ Kafka and Elasticsearch support is inherited from GoReplay.
 brew install GarineSaiAjay/tap/sweetengine
 
 # Docker
-docker pull ghcr.io/garinesaiajay/sweetengine:0.1.1
+docker pull ghcr.io/garinesaiajay/sweetengine:0.1.2
 ```
 
 `.deb`, `.rpm` and `.tar.gz` downloads for amd64 and arm64 are on the
